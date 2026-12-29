@@ -1189,10 +1189,10 @@
     m.bendAngle += (targetAngle - m.bendAngle) * Math.min(1, dt * 5.2);
     m.bendPx += (targetBendPx - m.bendPx) * Math.min(1, dt * 5.2);
 
-    // Circuit latch activation driven directly by bimetallic bending angle
-    m.latches.a = m.bendAngle >= 0.5;   // ~45°C
-    m.latches.b = m.bendAngle >= 10.5;  // ~65°C
-    m.latches.c = m.bendAngle >= 20.5;  // ~85°C
+    // Circuit latch activation requires BOTH temperature threshold AND strip bending angle
+    m.latches.a = m.temp >= 45 && m.bendAngle >= 0.5;   // Steam Valve
+    m.latches.b = m.temp >= 65 && m.bendAngle >= 10.5;  // Pressure Relay
+    m.latches.c = m.temp >= 85 && m.bendAngle >= 20.5;  // Thermal Cutoff (warning)
 
     m.valveAngle += dt * (0.4 + (m.temp / 100) * 2.4);
 
@@ -1215,13 +1215,15 @@
       machineUI.slider.value = Math.round(m.targetTemp);
       machineUI.targetVal.textContent = Math.round(m.targetTemp);
 
-      // Update circuit latch states from bending-driven latch flags
+      // Update circuit latch states (green = active, warning = overheat)
       for (const latch of machineUI.latches) {
         const latched = m.latches[latch.id];
         latch.el.classList.toggle("is-latched", latched);
         latch.el.classList.toggle("is-warning", latch.warning);
         const stateEl = latch.el.querySelector(".latch-state");
-        if (stateEl) stateEl.textContent = latched ? "LATCHED" : "OPEN";
+        if (stateEl) {
+          stateEl.textContent = latched ? (latch.warning ? "WARNING" : "ACTIVE") : "OPEN";
+        }
       }
     }
   }
@@ -1298,8 +1300,8 @@
 
     // Physical contact pins A, B, C that the bending strip activates
     const contacts = [
-      { label: "A", offsetY: 2, active: m.latches.a, color: "#4ee0e8" },
-      { label: "B", offsetY: -12, active: m.latches.b, color: "#4ee0e8" },
+      { label: "A", offsetY: 2, active: m.latches.a, color: "#38e58c" },
+      { label: "B", offsetY: -12, active: m.latches.b, color: "#38e58c" },
       { label: "C", offsetY: -26, active: m.latches.c, color: "#ff5f45" },
     ];
     for (const c of contacts) {
@@ -1406,6 +1408,48 @@
     ctx.lineTo(0, 12);
     ctx.stroke();
     ctx.restore();
+
+    // --- External Circuit Latch Boxes wired to the machine ---
+    const latchBoxes = [
+      { label: "A", name: "VALVE", bx: x - 62, by: baseY - 122, active: m.latches.a, warn: false },
+      { label: "B", name: "RELAY", bx: x + w + 16, by: baseY - 122, active: m.latches.b, warn: false },
+      { label: "C", name: "CUTOFF", bx: x + w + 16, by: baseY - 64, active: m.latches.c, warn: true },
+    ];
+    for (const lb of latchBoxes) {
+      const lampColor = lb.active ? (lb.warn ? "#ff5f45" : "#38e58c") : "#4a5c6b";
+      // Conduit wire connecting box to machine
+      ctx.strokeStyle = lb.active ? lampColor : "#3a4b5a";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      if (lb.bx < x) {
+        ctx.moveTo(lb.bx + 46, lb.by + 20);
+        ctx.lineTo(x + 14, lb.by + 20);
+      } else {
+        ctx.moveTo(x + w - 14, lb.by + 20);
+        ctx.lineTo(lb.bx, lb.by + 20);
+      }
+      ctx.stroke();
+
+      // Latch enclosure
+      ctx.fillStyle = "#182430";
+      ctx.strokeStyle = lb.active ? lampColor : "#4a5c6b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(lb.bx, lb.by, 46, 40, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Status lamp
+      ctx.fillStyle = lampColor;
+      ctx.beginPath();
+      ctx.arc(lb.bx + 23, lb.by + 13, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#dce7ef";
+      ctx.font = "700 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(lb.name, lb.bx + 23, lb.by + 31);
+    }
 
     // --- Status Lamp & Digital Readout ---
     ctx.fillStyle = statusColor;
