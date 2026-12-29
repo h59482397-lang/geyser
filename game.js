@@ -1204,6 +1204,46 @@
         }
       }
 
+      // Level 2 combined challenge checklist
+      if (state.selectedLevel === 1) {
+        const g1Ok = state.machine.latches.a && state.machine.latches.b && !state.machine.latches.c;
+        const g2Ok = state.auxMachine.latched;
+        const doneCount = (g1Ok ? 1 : 0) + (g2Ok ? 1 : 0);
+        const bx = 20;
+        const by = 46;
+
+        ctx.fillStyle = "rgba(18, 12, 24, 0.85)";
+        ctx.strokeStyle = state.level2.completed ? "#38e58c" : "rgba(255, 130, 82, 0.65)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, 300, 102, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = state.level2.completed ? "#38e58c" : "#ff9b70";
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillText(
+          state.level2.completed
+            ? "LEVEL 2 COMPLETE! (2/2)"
+            : `LEVEL 2: THERMAL RIFT (${doneCount}/2)`,
+          bx + 12,
+          by + 22
+        );
+
+        ctx.fillStyle = "rgba(30, 44, 56, 0.9)";
+        ctx.fillRect(bx + 12, by + 28, 276, 5);
+        ctx.fillStyle = state.level2.completed ? "#38e58c" : "#ff8c3a";
+        ctx.fillRect(bx + 12, by + 28, (276 * doneCount) / 2, 5);
+
+        ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = g1Ok ? "#38e58c" : "#c8d6e3";
+        ctx.fillText(`${g1Ok ? "✓" : "○"} Sync G1217: A+B active (<85°C)`, bx + 12, by + 52);
+        ctx.fillStyle = g2Ok ? "#38e58c" : "#c8d6e3";
+        ctx.fillText(`${g2Ok ? "✓" : "○"} Sync G1218: Ridge unit (60–79°C)`, bx + 12, by + 72);
+        ctx.fillStyle = "#98aec0";
+        ctx.fillText("• Time vents & use friction zones [T]", bx + 12, by + 91);
+      }
+
       // Geyser Eruption Pressure Meter (bottom-left)
       const er = state.eruption;
       const pmX = 20;
