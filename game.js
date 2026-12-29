@@ -153,6 +153,9 @@
       vy: 0,
       facing: 1,
       grounded: false,
+      wasGrounded: false,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
       animState: "idle", // "idle" | "walk" | "jump" | "fall"
       animTime: 0,
     },
@@ -308,20 +311,31 @@
   function setupInput() {
     window.addEventListener("resize", resizeCanvas);
 
+    window.addEventListener("blur", () => {
+      state.keys.left = false;
+      state.keys.right = false;
+      state.keys.jump = false;
+    });
+
     window.addEventListener("keydown", (event) => {
       if (event.code === "Escape" && state.screen !== "menu") {
         showScreen("menu");
         return;
       }
       if (event.code === "ArrowLeft" || event.code === "KeyA") {
+        if (event.code === "ArrowLeft") event.preventDefault();
         state.keys.left = true;
       } else if (event.code === "ArrowRight" || event.code === "KeyD") {
+        if (event.code === "ArrowRight") event.preventDefault();
         state.keys.right = true;
       } else if (
         (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") &&
         state.screen === "playing"
       ) {
         event.preventDefault();
+        if (!state.keys.jump) {
+          state.player.jumpBufferTimer = 0.12;
+        }
         state.keys.jump = true;
       } else if (event.code === "KeyE" && state.screen === "playing") {
         triggerGeyserEruption();
@@ -749,7 +763,7 @@
     const jumpVelocity = -610;
     const groundY = 602;
 
-    // Horizontal movement
+    // Horizontal movement (immediate response with smooth stop)
     let moveDir = 0;
     if (state.keys.left) moveDir -= 1;
     if (state.keys.right) moveDir += 1;
@@ -758,15 +772,30 @@
       p.vx = moveDir * moveSpeed;
       p.facing = moveDir;
     } else {
-      p.vx *= Math.pow(0.001, dt);
+      p.vx *= Math.pow(0.0005, dt);
       if (Math.abs(p.vx) < 4) p.vx = 0;
     }
 
-    // Jump
-    if (state.keys.jump && p.grounded) {
+    // Coyote time & jump buffer timers
+    if (p.grounded) {
+      p.coyoteTimer = 0.1;
+    } else {
+      p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+    }
+    p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+
+    // Trigger jump immediately when buffered and within coyote window
+    if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0) {
       p.vy = jumpVelocity;
       p.grounded = false;
+      p.coyoteTimer = 0;
+      p.jumpBufferTimer = 0;
       spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.55);
+    }
+
+    // Variable jump height when jump key is released early
+    if (!state.keys.jump && p.vy < -220) {
+      p.vy *= 0.88;
     }
 
     // Gravity
@@ -780,6 +809,7 @@
     p.x = Math.max(12, Math.min(CONFIG.worldWidth - p.w - 12, p.x));
 
     // Collision with platforms (one-way top landing) & ground
+    p.wasGrounded = p.grounded;
     p.grounded = false;
     const nextBottom = p.y + p.h;
 
@@ -799,6 +829,11 @@
       p.y = groundY - p.h;
       p.vy = 0;
       p.grounded = true;
+    }
+
+    // Landing feedback puff
+    if (p.grounded && !p.wasGrounded) {
+      spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.4);
     }
 
     // Animation state selection
