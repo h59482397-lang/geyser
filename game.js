@@ -54,6 +54,7 @@
   const phaseDisplay = document.getElementById("phase-display");
   const footerHint = document.getElementById("footer-hint");
   const hudMenuBtn = document.getElementById("btn-hud-menu");
+  const hudFrictionBtn = document.getElementById("btn-hud-friction");
 
   const screens = {
     menu: document.getElementById("screen-menu"),
@@ -216,6 +217,8 @@
     highFrictionZone: { x: 420, y: 440, w: 280, h: 162 },
     zeroFrictionZone: { x: 1200, y: 440, w: 280, h: 162 },
     surfaceOverride: "auto", // "auto" | "high" | "zero"
+    lastFrictionState: "normal",
+    frictionFlash: 0,
     particles: [],
     embers: [],
     clouds: [
@@ -250,6 +253,7 @@
 
     const isPlaying = target === "playing" || target === "machine";
     hudMenuBtn.hidden = !isPlaying;
+    hudFrictionBtn.hidden = !isPlaying;
 
     if (target === "playing") {
       const level = LEVELS[state.selectedLevel];
@@ -316,6 +320,9 @@
     });
     hudMenuBtn.addEventListener("click", () => {
       showScreen("menu");
+    });
+    hudFrictionBtn.addEventListener("click", () => {
+      cycleFrictionMode();
     });
 
     // Generic back buttons
@@ -491,19 +498,7 @@
         const gridToggle = document.getElementById("setting-grid");
         if (gridToggle) gridToggle.checked = state.showGrid;
       } else if (event.code === "KeyT" && state.screen === "playing") {
-        state.surfaceOverride =
-          state.surfaceOverride === "auto"
-            ? "zero"
-            : state.surfaceOverride === "zero"
-            ? "high"
-            : "auto";
-        const label =
-          state.surfaceOverride === "zero"
-            ? "❄ ZERO FRICTION MODE"
-            : state.surfaceOverride === "high"
-            ? "▲ HIGH FRICTION MODE"
-            : "AUTO SURFACE ZONES";
-        showToast(label, state.surfaceOverride === "zero" ? "#6fe3e8" : "#f5c976", 1.8);
+        cycleFrictionMode();
       }
     });
 
@@ -925,6 +920,41 @@
     state.toast.timer = duration;
   }
 
+  function cycleFrictionMode() {
+    state.surfaceOverride =
+      state.surfaceOverride === "auto"
+        ? "zero"
+        : state.surfaceOverride === "zero"
+        ? "high"
+        : "auto";
+    const label =
+      state.surfaceOverride === "zero"
+        ? "❄ ZERO FRICTION MODE"
+        : state.surfaceOverride === "high"
+        ? "▲ HIGH FRICTION MODE"
+        : "AUTO SURFACE ZONES";
+    showToast(label, state.surfaceOverride === "zero" ? "#6fe3e8" : "#f5c976", 1.8);
+    updateFrictionHudButton(
+      isPlayerInZeroFriction() ? "zero" : isPlayerInHighFriction() ? "high" : "normal"
+    );
+  }
+
+  function updateFrictionHudButton(mode) {
+    if (!hudFrictionBtn) return;
+    if (state.surfaceOverride === "auto") {
+      hudFrictionBtn.textContent =
+        mode === "zero"
+          ? "Surface: Zero (Auto)"
+          : mode === "high"
+          ? "Surface: High (Auto)"
+          : "Surface: Auto";
+    } else if (state.surfaceOverride === "zero") {
+      hudFrictionBtn.textContent = "Surface: Zero";
+    } else {
+      hudFrictionBtn.textContent = "Surface: High";
+    }
+  }
+
   function isPlayerInHighFriction() {
     if (state.surfaceOverride === "high") return true;
     if (state.surfaceOverride === "zero") return false;
@@ -1013,6 +1043,18 @@
       ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       const camPct = Math.round((state.cameraX / (CONFIG.worldWidth - CONFIG.virtualWidth)) * 100);
       ctx.fillText(`BASIN CAM: ${camPct}%`, 20, 30);
+
+      // Smooth screen-edge flash when entering/switching friction zones
+      if (state.frictionFlash > 0 && state.lastFrictionState !== "normal") {
+        const isZero = state.lastFrictionState === "zero";
+        ctx.save();
+        ctx.strokeStyle = isZero
+          ? `rgba(111, 227, 232, ${state.frictionFlash.toFixed(3)})`
+          : `rgba(245, 201, 118, ${state.frictionFlash.toFixed(3)})`;
+        ctx.lineWidth = 14;
+        ctx.strokeRect(0, 0, CONFIG.virtualWidth, CONFIG.virtualHeight);
+        ctx.restore();
+      }
 
       // Clear HIGH FRICTION / ZERO FRICTION indicator badge
       if (isPlayerInHighFriction() || isPlayerInZeroFriction()) {
@@ -1170,6 +1212,15 @@
     const solids = getSolidObstacles();
     const inHighFriction = isPlayerInHighFriction();
     const inZeroFriction = isPlayerInZeroFriction();
+    const currentFriction = inZeroFriction ? "zero" : inHighFriction ? "high" : "normal";
+
+    // Visual transition flash when friction state changes
+    if (currentFriction !== state.lastFrictionState) {
+      state.lastFrictionState = currentFriction;
+      state.frictionFlash = currentFriction === "normal" ? 0 : 0.45;
+      updateFrictionHudButton(currentFriction);
+    }
+    state.frictionFlash = Math.max(0, state.frictionFlash - dt * 1.4);
 
     // Horizontal movement: distinct feel for Normal, High Friction, and Zero Friction
     let moveDir = 0;
