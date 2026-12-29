@@ -219,6 +219,12 @@
     surfaceOverride: "auto", // "auto" | "high" | "zero"
     lastFrictionState: "normal",
     frictionFlash: 0,
+    eruption: {
+      pressure: 15, // 0..100
+      phase: "calm", // "calm" | "warning" | "erupting"
+      activeTimer: 0,
+      blockingVentIndices: [1, 3], // x=640 and x=1330 pathways
+    },
     particles: [],
     embers: [],
     clouds: [
@@ -552,6 +558,7 @@
     state.elapsed += dt;
     state.steamPulse = Math.max(0, state.steamPulse - dt * 1.15);
     updateMachine(dt);
+    updateEruptionSystem(dt);
 
     const maxCamX = CONFIG.worldWidth - CONFIG.virtualWidth;
     if (state.screen === "playing") {
@@ -1157,6 +1164,37 @@
         }
       }
 
+      // Geyser Eruption Pressure Meter (bottom-left)
+      const er = state.eruption;
+      const pmX = 20;
+      const pmY = CONFIG.virtualHeight - 58;
+      const pmColor =
+        er.phase === "erupting" ? "#ff5f45" : er.phase === "warning" ? "#f5c976" : "#6fe3e8";
+      ctx.fillStyle = "rgba(12, 22, 31, 0.88)";
+      ctx.strokeStyle = pmColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(pmX, pmY, 220, 42, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = pmColor;
+      ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.fillText(
+        er.phase === "erupting"
+          ? `ERUPTING • ${Math.round(er.pressure)}%`
+          : er.phase === "warning"
+          ? `⚠ WARNING • ${Math.round(er.pressure)}%`
+          : `GEYSER PRESSURE • ${Math.round(er.pressure)}%`,
+        pmX + 10,
+        pmY + 16
+      );
+
+      ctx.fillStyle = "rgba(30, 44, 56, 0.95)";
+      ctx.fillRect(pmX + 10, pmY + 24, 200, 8);
+      ctx.fillStyle = pmColor;
+      ctx.fillRect(pmX + 10, pmY + 24, 200 * (er.pressure / 100), 8);
+
       // Floating activation / warning toast notification
       if (state.toast.timer > 0) {
         const alpha = Math.min(1, state.toast.timer * 2);
@@ -1351,6 +1389,21 @@
       p.grounded = true;
     }
 
+    // Active geyser steam columns temporarily block selected pathways
+    if (state.eruption.phase === "erupting") {
+      for (const idx of state.eruption.blockingVentIndices) {
+        const v = WORLD.vents[idx];
+        const inColX = p.x + p.w > v.x - 26 && p.x < v.x + 26;
+        const inColY = p.y + p.h > 260 && p.y < v.y - 12;
+        if (inColX && inColY) {
+          const pushDir = p.x + p.w * 0.5 < v.x ? -1 : 1;
+          p.x = v.x + pushDir * (26 + p.w * 0.5);
+          p.vx = pushDir * 240;
+          p.vy = Math.min(p.vy, -120);
+        }
+      }
+    }
+
     // Landing feedback puff
     if (p.grounded && !p.wasGrounded) {
       spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.4);
@@ -1531,6 +1584,83 @@
     ctx.arc(7, -30, 3, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Geyser Eruption Pressure System (Phase 20)
+  // ---------------------------------------------------------------------------
+  function updateEruptionSystem(dt) {
+    const er = state.eruption;
+    if (er.phase === "erupting") {
+      er.activeTimer -= dt;
+      er.pressure = Math.max(0, (er.activeTimer / 2.6) * 100);
+      // Blast tall steam columns from blocking vents
+      for (const idx of er.blockingVentIndices) {
+        const v = WORLD.vents[idx];
+        if (Math.random() < 0.75 * state.steamDensity) {
+          spawnSteam(v.x, v.y - 24, 1.9);
+        }
+      }
+      if (er.activeTimer <= 0) {
+        er.phase = "calm";
+        er.pressure = 0;
+      }
+    } else {
+      er.pressure = Math.min(100, er.pressure + dt * 12.5);
+      if (er.pressure >= 100) {
+        er.phase = "erupting";
+        er.activeTimer = 2.6;
+        state.steamPulse = 1;
+        if (state.screen === "playing") {
+          showToast("▲ GEYSER ERUPTING — Steam blocking pathways!", "#ff5f45", 2.2);
+        }
+      } else if (er.pressure >= 72) {
+        if (er.phase !== "warning" && state.screen === "playing") {
+          showToast("⚠ PRESSURE HIGH — Eruption imminent!", "#f5c976", 1.8);
+        }
+        er.phase = "warning";
+      } else {
+        er.phase = "calm";
+      }
+    }
+  }
+
+  function drawEruptionColumns() {
+    const er = state.eruption;
+    if (er.phase === "calm") return;
+
+    ctx.save();
+    for (const idx of er.blockingVentIndices) {
+      const v = WORLD.vents[idx];
+      if (er.phase === "warning") {
+        // Pulsing amber warning marker above upcoming eruption vent
+        const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 12);
+        ctx.strokeStyle = `rgba(245, 201, 118, ${(0.45 + pulse * 0.45).toFixed(3)})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(v.x - 24, v.y - 28);
+        ctx.lineTo(v.x - 24, 270);
+        ctx.moveTo(v.x + 24, v.y - 28);
+        ctx.lineTo(v.x + 24, 270);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#f5c976";
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("⚠ STEAM", v.x, v.y - 44);
+      } else if (er.phase === "erupting") {
+        // Tall pressurized steam column temporarily blocking pathway
+        const colGrad = ctx.createLinearGradient(v.x, v.y - 20, v.x, 260);
+        colGrad.addColorStop(0, "rgba(210, 248, 252, 0.72)");
+        colGrad.addColorStop(0.65, "rgba(111, 227, 232, 0.42)");
+        colGrad.addColorStop(1, "rgba(111, 227, 232, 0.05)");
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(v.x - 26, 260, 52, v.y - 280);
+      }
+    }
     ctx.restore();
   }
 
@@ -1957,6 +2087,7 @@
     drawHotSprings();
     drawPlatforms();
     drawObstaclesAndVents();
+    drawEruptionColumns();
     drawBimetallicMachine();
     drawAuxMachine();
     drawPlayer();
