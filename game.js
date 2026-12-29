@@ -756,12 +756,34 @@
   // ---------------------------------------------------------------------------
   // Player Physics & Animation
   // ---------------------------------------------------------------------------
+  function getSolidObstacles() {
+    const solids = [];
+    // Geyser chimneys (solid base + walkable top rim)
+    for (const v of WORLD.vents) {
+      const w = 44 * v.size;
+      const h = 24 * v.size;
+      solids.push({ x: v.x - w * 0.5, y: v.y - h, w, h });
+    }
+    // Obsidian crystal spires (solid rock obstacles)
+    for (const sp of WORLD.spires) {
+      const w = sp.w * 0.62;
+      const h = sp.h * 0.72;
+      solids.push({ x: sp.x - w * 0.5, y: sp.y - h, w, h });
+    }
+    return solids;
+  }
+
+  function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+
   function updatePlayer(dt) {
     const p = state.player;
     const moveSpeed = Math.max(220, state.cameraSpeed * 0.85);
     const gravity = 1480;
     const jumpVelocity = -610;
     const groundY = 602;
+    const solids = getSolidObstacles();
 
     // Horizontal movement (immediate response with smooth stop)
     let moveDir = 0;
@@ -801,22 +823,41 @@
     // Gravity
     p.vy = Math.min(920, p.vy + gravity * dt);
 
-    const prevBottom = p.y + p.h;
+    // --- Step 1: Horizontal move & solid obstacle resolution ---
     p.x += p.vx * dt;
-    p.y += p.vy * dt;
-
-    // Keep inside world bounds
     p.x = Math.max(12, Math.min(CONFIG.worldWidth - p.w - 12, p.x));
 
-    // Collision with platforms (one-way top landing) & ground
+    for (const s of solids) {
+      if (rectsOverlap(p.x, p.y, p.w, p.h, s.x, s.y, s.w, s.h)) {
+        if (p.vx > 0) {
+          p.x = s.x - p.w;
+        } else if (p.vx < 0) {
+          p.x = s.x + s.w;
+        }
+        p.vx = 0;
+      }
+    }
+
+    // --- Step 2: Vertical move & platform / obstacle / floor resolution ---
+    const prevBottom = p.y + p.h;
+    const prevTop = p.y;
+    p.y += p.vy * dt;
+
+    // Prevent leaving top of playable area
+    if (p.y < 12) {
+      p.y = 12;
+      if (p.vy < 0) p.vy = 0;
+    }
+
     p.wasGrounded = p.grounded;
     p.grounded = false;
     const nextBottom = p.y + p.h;
 
+    // One-way platforms (prevent falling through from above)
     if (p.vy >= 0) {
       for (const plat of WORLD.platforms) {
         const overlapsX = p.x + p.w > plat.x + 4 && p.x < plat.x + plat.w - 4;
-        if (overlapsX && prevBottom <= plat.y + 8 && nextBottom >= plat.y) {
+        if (overlapsX && prevBottom <= plat.y + 10 && nextBottom >= plat.y) {
           p.y = plat.y - p.h;
           p.vy = 0;
           p.grounded = true;
@@ -825,6 +866,21 @@
       }
     }
 
+    // Solid obstacle top/bottom collision
+    for (const s of solids) {
+      if (rectsOverlap(p.x, p.y, p.w, p.h, s.x, s.y, s.w, s.h)) {
+        if (p.vy >= 0 && prevBottom <= s.y + 14) {
+          p.y = s.y - p.h;
+          p.vy = 0;
+          p.grounded = true;
+        } else if (p.vy < 0 && prevTop >= s.y + s.h - 14) {
+          p.y = s.y + s.h;
+          p.vy = 0;
+        }
+      }
+    }
+
+    // Basin floor clamp
     if (!p.grounded && p.y + p.h >= groundY) {
       p.y = groundY - p.h;
       p.vy = 0;
