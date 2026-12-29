@@ -194,8 +194,15 @@
       y: 390,
       w: 140,
       h: 118,
-      temp: 58,
-      phase: 1.7,
+      temp: 42,
+      targetTemp: 42,
+      latched: false,
+      overheated: false,
+    },
+    level2: {
+      completed: false,
+      completeTimer: 0,
+      completeShown: false,
     },
     level1: {
       reachedMachine: false,
@@ -307,6 +314,15 @@
     state.level1.completeShown = false;
     state.level1.warnShown = false;
 
+    // Reset Level 2 auxiliary machine & puzzle progress
+    state.auxMachine.temp = 42;
+    state.auxMachine.targetTemp = 42;
+    state.auxMachine.latched = false;
+    state.auxMachine.overheated = false;
+    state.level2.completed = false;
+    state.level2.completeTimer = 0;
+    state.level2.completeShown = false;
+
     triggerGeyserEruption();
     showScreen("playing");
   }
@@ -407,6 +423,20 @@
     });
   }
 
+  function isPlayerNearAuxMachine() {
+    if (state.selectedLevel !== 1) return false;
+    const p = state.player;
+    const m = state.auxMachine;
+    const pCx = p.x + p.w * 0.5;
+    const pCy = p.y + p.h * 0.5;
+    return (
+      pCx >= m.x - 46 &&
+      pCx <= m.x + m.w + 46 &&
+      pCy >= m.y - m.h - 40 &&
+      pCy <= m.y + 20
+    );
+  }
+
   function isPlayerNearMachine() {
     const p = state.player;
     const m = state.machine;
@@ -492,13 +522,23 @@
         }
         state.keys.jump = true;
       } else if (event.code === "KeyE" && state.screen === "playing") {
-        state.machine.targetTemp = Math.min(100, state.machine.targetTemp + 16);
-        state.machine.ventCooldown = 0.25;
-        triggerGeyserEruption();
+        if (isPlayerNearAuxMachine()) {
+          state.auxMachine.targetTemp = Math.min(100, state.auxMachine.targetTemp + 12);
+          spawnSteam(state.auxMachine.x + state.auxMachine.w * 0.5, state.auxMachine.y - 110, 1.1);
+        } else {
+          state.machine.targetTemp = Math.min(100, state.machine.targetTemp + 16);
+          state.machine.ventCooldown = 0.25;
+          triggerGeyserEruption();
+        }
       } else if (event.code === "KeyQ" && state.screen === "playing") {
-        state.machine.targetTemp = Math.max(20, state.machine.targetTemp - 18);
-        spawnSteam(state.machine.x + 34, state.machine.y - 165, 1.3);
-        spawnSteam(state.machine.x + state.machine.w - 34, state.machine.y - 165, 1.3);
+        if (isPlayerNearAuxMachine()) {
+          state.auxMachine.targetTemp = Math.max(20, state.auxMachine.targetTemp - 12);
+          spawnSteam(state.auxMachine.x + state.auxMachine.w * 0.5, state.auxMachine.y - 110, 1.1);
+        } else {
+          state.machine.targetTemp = Math.max(20, state.machine.targetTemp - 18);
+          spawnSteam(state.machine.x + 34, state.machine.y - 165, 1.3);
+          spawnSteam(state.machine.x + state.machine.w - 34, state.machine.y - 165, 1.3);
+        }
       } else if (event.code === "KeyG") {
         state.showGrid = !state.showGrid;
         const gridToggle = document.getElementById("setting-grid");
@@ -1731,11 +1771,33 @@
 
     m.valveAngle += dt * (0.4 + (m.temp / 100) * 2.4);
 
-    // Gentle thermal cycle for Level 2's auxiliary G1218 machine
+    // Interactive thermal state for Level 2's auxiliary G1218 machine
     if (state.selectedLevel === 1) {
-      state.auxMachine.temp = 58 + Math.sin(state.elapsed * 0.9 + state.auxMachine.phase) * 26;
-      if (Math.random() < 0.14 * state.steamDensity) {
-        spawnSteam(state.auxMachine.x + state.auxMachine.w * 0.5, state.auxMachine.y - 108, 0.9);
+      const am = state.auxMachine;
+      am.temp += (am.targetTemp - am.temp) * Math.min(1, dt * 2.8);
+      am.overheated = am.temp >= 80;
+      am.latched = am.temp >= 60 && !am.overheated;
+
+      if (Math.random() < (am.overheated ? 0.35 : 0.1) * state.steamDensity) {
+        spawnSteam(am.x + am.w * 0.5, am.y - 108, am.overheated ? 1.3 : 0.75);
+      }
+
+      const g1Ok = m.latches.a && m.latches.b && !m.latches.c;
+      const g2Ok = am.latched;
+      if (!state.level2.completed && g1Ok && g2Ok) {
+        state.level2.completed = true;
+        state.level2.completeTimer = 0.9;
+        showToast("★ DUAL CIRCUIT SYNCHRONIZED — Level 2 Complete!", "#38e58c", 3.5);
+        for (let i = 0; i < 16; i++) {
+          spawnSteam(am.x + am.w * 0.5, am.y - 110, 1.5);
+        }
+      }
+      if (state.level2.completed && !state.level2.completeShown) {
+        state.level2.completeTimer -= dt;
+        if (state.level2.completeTimer <= 0) {
+          state.level2.completeShown = true;
+          showScreen("complete");
+        }
       }
     }
     m.ventCooldown = Math.max(0, m.ventCooldown - dt);
@@ -2030,10 +2092,19 @@
     const cx = m.x + m.w * 0.5;
     const tempNorm = Math.max(0, Math.min(1, (m.temp - 20) / 80));
     const bend = (tempNorm - 0.35) * 40;
-    const active = m.temp >= 60;
-    const lampColor = m.temp >= 80 ? "#ff5f45" : active ? "#38e58c" : "#4a5c6b";
+    const active = m.latched;
+    const lampColor = m.overheated ? "#ff5f45" : active ? "#38e58c" : "#4a5c6b";
 
+    // Connected power conduit beam linking G1217 <-> G1218
     ctx.save();
+    ctx.strokeStyle = active && state.machine.latches.b ? "#38e58c" : "rgba(122, 166, 194, 0.35)";
+    ctx.lineWidth = active && state.machine.latches.b ? 4 : 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(state.machine.x + state.machine.w, state.machine.y - 110);
+    ctx.lineTo(m.x, m.y - 54);
+    ctx.stroke();
+    ctx.setLineDash([]);
     // Compact elevated chassis
     ctx.fillStyle = "#222e39";
     ctx.strokeStyle = "#e09f3e";
@@ -2068,6 +2139,11 @@
     ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
     ctx.textAlign = "center";
     ctx.fillText(`G1218 • ${Math.round(m.temp)}°C`, cx, m.y - 16);
+
+    if (state.screen === "playing" && isPlayerNearAuxMachine()) {
+      ctx.fillStyle = "#f5c976";
+      ctx.fillText("[E] Heat / [Q] Cool (60–79°C)", cx, m.y - m.h - 10);
+    }
     ctx.restore();
   }
 
