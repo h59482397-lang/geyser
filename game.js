@@ -214,6 +214,8 @@
       timer: 0,
     },
     highFrictionZone: { x: 420, y: 440, w: 280, h: 162 },
+    zeroFrictionZone: { x: 1200, y: 440, w: 280, h: 162 },
+    surfaceOverride: "auto", // "auto" | "high" | "zero"
     particles: [],
     embers: [],
     clouds: [
@@ -488,6 +490,20 @@
         state.showGrid = !state.showGrid;
         const gridToggle = document.getElementById("setting-grid");
         if (gridToggle) gridToggle.checked = state.showGrid;
+      } else if (event.code === "KeyT" && state.screen === "playing") {
+        state.surfaceOverride =
+          state.surfaceOverride === "auto"
+            ? "zero"
+            : state.surfaceOverride === "zero"
+            ? "high"
+            : "auto";
+        const label =
+          state.surfaceOverride === "zero"
+            ? "❄ ZERO FRICTION MODE"
+            : state.surfaceOverride === "high"
+            ? "▲ HIGH FRICTION MODE"
+            : "AUTO SURFACE ZONES";
+        showToast(label, state.surfaceOverride === "zero" ? "#6fe3e8" : "#f5c976", 1.8);
       }
     });
 
@@ -910,11 +926,48 @@
   }
 
   function isPlayerInHighFriction() {
+    if (state.surfaceOverride === "high") return true;
+    if (state.surfaceOverride === "zero") return false;
     const p = state.player;
     const z = state.highFrictionZone;
     const pCx = p.x + p.w * 0.5;
     const pCy = p.y + p.h * 0.5;
     return pCx >= z.x && pCx <= z.x + z.w && pCy >= z.y && pCy <= z.y + z.h;
+  }
+
+  function isPlayerInZeroFriction() {
+    if (state.surfaceOverride === "zero") return true;
+    if (state.surfaceOverride === "high") return false;
+    const p = state.player;
+    const z = state.zeroFrictionZone;
+    const pCx = p.x + p.w * 0.5;
+    const pCy = p.y + p.h * 0.5;
+    return pCx >= z.x && pCx <= z.x + z.w && pCy >= z.y && pCy <= z.y + z.h;
+  }
+
+  function drawZeroFrictionZone() {
+    const z = state.zeroFrictionZone;
+    const active = isPlayerInZeroFriction();
+    ctx.save();
+
+    ctx.fillStyle = active ? "rgba(111, 227, 232, 0.16)" : "rgba(111, 227, 232, 0.06)";
+    ctx.fillRect(z.x, z.y, z.w, z.h);
+
+    ctx.strokeStyle = active ? "#6fe3e8" : "rgba(111, 227, 232, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(z.x, z.y, z.w, z.h);
+    ctx.setLineDash([]);
+
+    // Sleek icy slick surface bar
+    ctx.fillStyle = "#6fe3e8";
+    ctx.fillRect(z.x + 6, z.y + z.h - 4, z.w - 12, 4);
+
+    ctx.fillStyle = active ? "#6fe3e8" : "rgba(111, 227, 232, 0.72)";
+    ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("ZERO FRICTION CHAMBER", z.x + z.w * 0.5, z.y + 18);
+    ctx.restore();
   }
 
   function drawHighFrictionZone() {
@@ -961,22 +1014,23 @@
       const camPct = Math.round((state.cameraX / (CONFIG.worldWidth - CONFIG.virtualWidth)) * 100);
       ctx.fillText(`BASIN CAM: ${camPct}%`, 20, 30);
 
-      // Clear HIGH FRICTION indicator badge when player is inside the chamber
-      if (isPlayerInHighFriction()) {
-        const bx = CONFIG.virtualWidth - 196;
+      // Clear HIGH FRICTION / ZERO FRICTION indicator badge
+      if (isPlayerInHighFriction() || isPlayerInZeroFriction()) {
+        const isZero = isPlayerInZeroFriction();
+        const bx = CONFIG.virtualWidth - 208;
         const by = 18;
-        ctx.fillStyle = "rgba(26, 20, 12, 0.92)";
-        ctx.strokeStyle = "#f5c976";
+        ctx.fillStyle = isZero ? "rgba(10, 24, 30, 0.92)" : "rgba(26, 20, 12, 0.92)";
+        ctx.strokeStyle = isZero ? "#6fe3e8" : "#f5c976";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(bx, by, 176, 34, 8);
+        ctx.roundRect(bx, by, 188, 34, 8);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = "#f5c976";
+        ctx.fillStyle = isZero ? "#6fe3e8" : "#f5c976";
         ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
         ctx.textAlign = "center";
-        ctx.fillText("▲ HIGH FRICTION", bx + 88, by + 21);
+        ctx.fillText(isZero ? "❄ ZERO FRICTION [T]" : "▲ HIGH FRICTION [T]", bx + 94, by + 21);
         ctx.textAlign = "left";
       }
 
@@ -1115,24 +1169,45 @@
     const groundY = 602;
     const solids = getSolidObstacles();
     const inHighFriction = isPlayerInHighFriction();
+    const inZeroFriction = isPlayerInZeroFriction();
 
-    // Horizontal movement (smooth, responsive, heavy drag inside High Friction room)
+    // Horizontal movement: distinct feel for Normal, High Friction, and Zero Friction
     let moveDir = 0;
     if (state.keys.left) moveDir -= 1;
     if (state.keys.right) moveDir += 1;
 
-    const effectiveSpeed = inHighFriction ? moveSpeed * 0.72 : moveSpeed;
-    if (moveDir !== 0) {
-      p.vx = moveDir * effectiveSpeed;
-      p.facing = moveDir;
-      state.level1.movedOnce = true;
-      if (inHighFriction && p.grounded && Math.random() < 0.25) {
-        spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.28);
+    if (inZeroFriction) {
+      // Smooth low acceleration & continuous sliding after key release
+      const maxSlideSpeed = moveSpeed * 1.18;
+      if (moveDir !== 0) {
+        p.vx = Math.max(-maxSlideSpeed, Math.min(maxSlideSpeed, p.vx + moveDir * 480 * dt));
+        p.facing = moveDir;
+        state.level1.movedOnce = true;
+      } else {
+        p.vx *= Math.pow(0.82, dt);
+        if (Math.abs(p.vx) < 2) p.vx = 0;
+      }
+    } else if (inHighFriction) {
+      if (moveDir !== 0) {
+        p.vx = moveDir * (moveSpeed * 0.72);
+        p.facing = moveDir;
+        state.level1.movedOnce = true;
+        if (p.grounded && Math.random() < 0.25) {
+          spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.28);
+        }
+      } else {
+        p.vx *= Math.pow(0.000001, dt);
+        if (Math.abs(p.vx) < 4) p.vx = 0;
       }
     } else {
-      const stopFactor = inHighFriction ? 0.000001 : 0.0005;
-      p.vx *= Math.pow(stopFactor, dt);
-      if (Math.abs(p.vx) < 4) p.vx = 0;
+      if (moveDir !== 0) {
+        p.vx = moveDir * moveSpeed;
+        p.facing = moveDir;
+        state.level1.movedOnce = true;
+      } else {
+        p.vx *= Math.pow(0.0005, dt);
+        if (Math.abs(p.vx) < 4) p.vx = 0;
+      }
     }
 
     // Coyote time & jump buffer timers
@@ -1827,6 +1902,7 @@
     drawPipeArches();
     drawGroundAndFissures();
     drawHighFrictionZone();
+    drawZeroFrictionZone();
     drawHotSprings();
     drawPlatforms();
     drawObstaclesAndVents();
