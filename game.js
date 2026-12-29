@@ -181,8 +181,11 @@
       h: 195,
       temp: 48, // 20..100 C
       targetTemp: 52,
+      bendAngle: 2, // smoothed physical deflection in degrees (-12..+28)
+      bendPx: 8,    // smoothed quadratic curve midpoint offset in px
       valveAngle: 0,
       ventCooldown: 0,
+      latches: { a: false, b: false, c: false },
     },
     particles: [],
     embers: [],
@@ -1178,32 +1181,43 @@
     const ambient = 50 + Math.sin(state.elapsed * 0.45) * 14;
     m.targetTemp += (ambient - m.targetTemp) * dt * 0.08;
     m.temp += (m.targetTemp - m.temp) * Math.min(1, dt * 2.8);
+
+    // Thermal bending mechanics: temperature -> smooth deflection angle & curve
+    const tempNorm = Math.max(0, Math.min(1, (m.temp - 20) / 80));
+    const targetAngle = -12 + tempNorm * 40; // -12° (cool) to +28° (hot)
+    const targetBendPx = (tempNorm - 0.35) * 68;
+    m.bendAngle += (targetAngle - m.bendAngle) * Math.min(1, dt * 5.2);
+    m.bendPx += (targetBendPx - m.bendPx) * Math.min(1, dt * 5.2);
+
+    // Circuit latch activation driven directly by bimetallic bending angle
+    m.latches.a = m.bendAngle >= 0.5;   // ~45°C
+    m.latches.b = m.bendAngle >= 10.5;  // ~65°C
+    m.latches.c = m.bendAngle >= 20.5;  // ~85°C
+
     m.valveAngle += dt * (0.4 + (m.temp / 100) * 2.4);
 
     // Emit steam from dual machine exhaust nozzles
     m.ventCooldown = Math.max(0, m.ventCooldown - dt);
-    const highHeat = m.temp > 70;
+    const highHeat = m.latches.b;
     if (Math.random() < (highHeat ? 0.35 : 0.08) * state.steamDensity) {
-      const power = highHeat ? 1.25 : 0.65;
+      const power = m.latches.c ? 1.55 : highHeat ? 1.2 : 0.65;
       spawnSteam(m.x + 34, m.y - 168, power);
       spawnSteam(m.x + m.w - 34, m.y - 168, power);
     }
 
     // Keep open control panel synced with live machine state
     if (state.screen === "machine") {
-      const tempNorm = Math.max(0, Math.min(1, (m.temp - 20) / 80));
-      const flexMm = ((tempNorm - 0.35) * 14).toFixed(1);
       machineUI.temp.textContent = `${Math.round(m.temp)}°C`;
-      machineUI.flex.textContent = `${flexMm >= 0 ? "+" : ""}${flexMm} mm`;
-      machineUI.status.textContent = tempNorm < 0.4 ? "COOL" : tempNorm < 0.78 ? "OPTIMAL" : "OVERHEAT";
-      machineUI.status.style.color = tempNorm < 0.4 ? "#4ee0e8" : tempNorm < 0.78 ? "#e09f3e" : "#ff5f45";
+      machineUI.flex.textContent = `${m.bendAngle >= 0 ? "+" : ""}${m.bendAngle.toFixed(1)}°`;
+      machineUI.status.textContent = m.latches.c ? "OVERHEAT" : m.latches.b ? "HIGH" : m.latches.a ? "OPTIMAL" : "COOL";
+      machineUI.status.style.color = m.latches.c ? "#ff5f45" : m.latches.b ? "#e09f3e" : "#4ee0e8";
       machineUI.fill.style.width = `${Math.round(tempNorm * 100)}%`;
       machineUI.slider.value = Math.round(m.targetTemp);
       machineUI.targetVal.textContent = Math.round(m.targetTemp);
 
-      // Update circuit latch states based on temperature thresholds
+      // Update circuit latch states from bending-driven latch flags
       for (const latch of machineUI.latches) {
-        const latched = m.temp >= latch.threshold;
+        const latched = m.latches[latch.id];
         latch.el.classList.toggle("is-latched", latched);
         latch.el.classList.toggle("is-warning", latch.warning);
         const stateEl = latch.el.querySelector(".latch-state");
@@ -1279,8 +1293,29 @@
     const stripLeft = x + 36;
     const stripRight = x + w - 36;
     const stripY = baseY - 104;
-    // Bends upward with heat (differential expansion)
-    const bend = (tempNorm - 0.35) * 62;
+    // Smoothly driven by m.bendPx (connected directly to temperature & latch logic)
+    const bend = m.bendPx;
+
+    // Physical contact pins A, B, C that the bending strip activates
+    const contacts = [
+      { label: "A", offsetY: 2, active: m.latches.a, color: "#4ee0e8" },
+      { label: "B", offsetY: -12, active: m.latches.b, color: "#4ee0e8" },
+      { label: "C", offsetY: -26, active: m.latches.c, color: "#ff5f45" },
+    ];
+    for (const c of contacts) {
+      const py = stripY + c.offsetY;
+      ctx.fillStyle = c.active ? c.color : "#3a4d5e";
+      ctx.beginPath();
+      ctx.arc(cx, py, c.active ? 5 : 4, 0, Math.PI * 2);
+      ctx.fill();
+      if (c.active) {
+        ctx.strokeStyle = c.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, py, 8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
 
     // Upper layer: Steel (cool blue-silver)
     ctx.strokeStyle = "#9ec3dc";
