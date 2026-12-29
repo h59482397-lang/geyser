@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1217: Geyser Bimetallic</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="badge">G1217</span>
+        <h1>Geyser Bimetallic</h1>
+      </div>
+      <div class="status-group">
+        <span class="status-pill" id="fps-display">FPS: --</span>
+        <span class="status-pill" id="phase-display">PHASE 1: INIT</span>
+      </div>
+    </header>
+
+    <main class="canvas-stage">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="G1217: Geyser Bimetallic game canvas"></canvas>
+    </main>
+
+    <footer class="control-bar">
+      <p>Canvas Engine Ready &mdash; Press <kbd>Space</kbd> to pulse steam vent &bull; <kbd>G</kbd> to toggle grid</p>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
