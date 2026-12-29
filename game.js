@@ -1,6 +1,6 @@
 /**
  * G1217: Geyser Bimetallic
- * Phase 2 - Geothermal Geyser Basin Environment
+ * Phase 3 - Main Menu & Screen Transitions over Animated Geothermal Basin
  */
 
 (() => {
@@ -16,7 +16,6 @@
     worldWidth: 2048,
     maxDeltaSeconds: 0.05,
     gridSize: 40,
-    cameraSpeed: 360,
     colors: {
       skyTop: "#101a28",
       skyMid: "#1e2e40",
@@ -34,68 +33,68 @@
       steelDark: "#456378",
       springDeep: "#106f7d",
       springSurface: "#4ee0e8",
-      thermalGlow: "#ff8c3a",
       thermalCore: "#ffd166",
       obsidian: "#161b24",
-      text: "#e6eef5",
-      muted: "#9bb0c2",
     },
   });
 
+  const LEVELS = [
+    { id: 0, code: "ZONE 01", name: "Basalt Shelf", startCamX: 0 },
+    { id: 1, code: "ZONE 02", name: "Thermal Rift", startCamX: 384 },
+    { id: 2, code: "ZONE 03", name: "Brass Spire", startCamX: 768 },
+  ];
+
   // ---------------------------------------------------------------------------
-  // DOM & Canvas Context
+  // DOM References
   // ---------------------------------------------------------------------------
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const fpsDisplay = document.getElementById("fps-display");
+  const levelDisplay = document.getElementById("level-display");
+  const phaseDisplay = document.getElementById("phase-display");
+  const footerHint = document.getElementById("footer-hint");
+  const hudMenuBtn = document.getElementById("btn-hud-menu");
+
+  const screens = {
+    menu: document.getElementById("screen-menu"),
+    levels: document.getElementById("screen-levels"),
+    instructions: document.getElementById("screen-instructions"),
+    settings: document.getElementById("screen-settings"),
+  };
 
   // ---------------------------------------------------------------------------
   // Environment Layout Data
   // ---------------------------------------------------------------------------
   const WORLD = {
-    // Hot spring pools sitting in the basin floor
     hotSprings: [
       { x: 180, y: 612, w: 300, h: 48 },
       { x: 860, y: 618, w: 360, h: 52 },
       { x: 1520, y: 612, w: 320, h: 48 },
     ],
-
-    // Glowing thermal fissures across the ground and cliffs
     fissures: [
       { x: 540, y: 616, w: 120 },
       { x: 1270, y: 616, w: 140 },
       { x: 740, y: 454, w: 84 },
       { x: 1410, y: 394, w: 72 },
     ],
-
-    // Explorable platforms & pathways
     platforms: [
-      // Left terraced rock shelves
       { x: 60, y: 500, w: 220, h: 28, style: "rock" },
       { x: 240, y: 410, w: 190, h: 26, style: "rock" },
       { x: 470, y: 330, w: 210, h: 24, style: "bridge" },
-
-      // Central basin high overlook
       { x: 710, y: 450, w: 250, h: 30, style: "rock" },
       { x: 990, y: 355, w: 200, h: 24, style: "bridge" },
       { x: 1120, y: 500, w: 180, h: 28, style: "rock" },
-
-      // Right volcanic ridge & upper catwalk
       { x: 1240, y: 285, w: 240, h: 24, style: "bridge" },
       { x: 1380, y: 390, w: 260, h: 30, style: "rock" },
       { x: 1680, y: 485, w: 260, h: 28, style: "rock" },
       { x: 1710, y: 320, w: 200, h: 26, style: "rock" },
     ],
-
-    // Stepped stone pathways connecting ground to lower shelves
     pathways: [
       { x1: 280, y1: 600, x2: 200, y2: 514 },
       { x1: 820, y1: 600, x2: 760, y2: 470 },
       { x1: 1470, y1: 600, x2: 1420, y2: 410 },
       { x1: 1640, y1: 600, x2: 1730, y2: 500 },
     ],
-
-    // Active steam vents / geyser chimneys
     vents: [
       { x: 135, y: 602, size: 1.0, phase: 0.2 },
       { x: 640, y: 602, size: 1.35, phase: 1.4 },
@@ -103,8 +102,6 @@
       { x: 1330, y: 602, size: 1.25, phase: 0.8 },
       { x: 1890, y: 602, size: 1.1, phase: 3.1 },
     ],
-
-    // Environment obstacles (crystal spires & industrial pipe arches)
     spires: [
       { x: 400, y: 602, w: 42, h: 74, tilt: -0.1 },
       { x: 790, y: 450, w: 34, h: 64, tilt: 0.14 },
@@ -112,14 +109,12 @@
       { x: 1580, y: 390, w: 38, h: 68, tilt: -0.12 },
       { x: 1820, y: 320, w: 30, h: 54, tilt: 0.1 },
     ],
-
     pipeArches: [
       { x: 505, y: 330, w: 140, h: 68 },
       { x: 1280, y: 285, w: 160, h: 72 },
     ],
   };
 
-  // Precomputed mountain ridge silhouettes
   const FAR_MOUNTAINS = [
     [0, 440], [160, 310], [320, 380], [500, 250], [680, 340], [860, 220],
     [1040, 330], [1220, 260], [1400, 360], [1580, 240], [1760, 330], [1920, 280], [2048, 420],
@@ -137,11 +132,15 @@
   // State
   // ---------------------------------------------------------------------------
   const state = {
+    screen: "menu", // "menu" | "levels" | "instructions" | "settings" | "playing"
+    selectedLevel: 0,
     elapsed: 0,
     lastTimestamp: 0,
     fpsTimer: 0,
     frameCount: 0,
     showGrid: false,
+    steamDensity: 1,
+    cameraSpeed: 360,
     cameraX: 280,
     steamPulse: 0,
     keys: { left: false, right: false },
@@ -155,7 +154,6 @@
     ],
   };
 
-  // Seed ambient glowing embers
   for (let i = 0; i < 42; i++) {
     state.embers.push({
       x: Math.random() * CONFIG.worldWidth,
@@ -165,6 +163,96 @@
       r: 1.5 + Math.random() * 2.4,
       alpha: 0.3 + Math.random() * 0.55,
       color: Math.random() > 0.45 ? CONFIG.colors.thermalCore : CONFIG.colors.springSurface,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Screen Navigation
+  // ---------------------------------------------------------------------------
+  function showScreen(target) {
+    state.screen = target;
+
+    for (const [name, el] of Object.entries(screens)) {
+      el.classList.toggle("is-active", name === target);
+    }
+
+    const isPlaying = target === "playing";
+    hudMenuBtn.hidden = !isPlaying;
+
+    if (isPlaying) {
+      const level = LEVELS[state.selectedLevel];
+      phaseDisplay.textContent = level.name.toUpperCase();
+      footerHint.innerHTML =
+        "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> or <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> to pan &bull; <kbd>Space</kbd> to erupt geysers &bull; <kbd>G</kbd> grid &bull; <kbd>Esc</kbd> menu";
+    } else {
+      phaseDisplay.textContent = "PHASE 3: MENU";
+      footerHint.textContent = "Main Menu — Choose a mode to begin exploring the geothermal basin";
+    }
+  }
+
+  function startLevel(levelIndex) {
+    state.selectedLevel = levelIndex;
+    const level = LEVELS[levelIndex];
+    state.cameraX = level.startCamX;
+    levelDisplay.textContent = level.code;
+    triggerGeyserEruption();
+    showScreen("playing");
+  }
+
+  function setupUI() {
+    document.getElementById("btn-play").addEventListener("click", () => {
+      startLevel(state.selectedLevel);
+    });
+    document.getElementById("btn-levels").addEventListener("click", () => {
+      showScreen("levels");
+    });
+    document.getElementById("btn-instructions").addEventListener("click", () => {
+      showScreen("instructions");
+    });
+    document.getElementById("btn-settings").addEventListener("click", () => {
+      showScreen("settings");
+    });
+    hudMenuBtn.addEventListener("click", () => {
+      showScreen("menu");
+    });
+
+    // Generic back buttons
+    document.querySelectorAll("[data-nav='menu']").forEach((btn) => {
+      btn.addEventListener("click", () => showScreen("menu"));
+    });
+
+    // Level selection cards
+    const levelCards = document.querySelectorAll(".level-card");
+    levelCards.forEach((card) => {
+      card.addEventListener("click", () => {
+        const idx = Number(card.dataset.level);
+        state.selectedLevel = idx;
+        levelDisplay.textContent = LEVELS[idx].code;
+        levelCards.forEach((c) => c.classList.toggle("is-selected", c === card));
+      });
+    });
+
+    document.getElementById("btn-launch-level").addEventListener("click", () => {
+      startLevel(state.selectedLevel);
+    });
+
+    // Settings controls
+    const gridToggle = document.getElementById("setting-grid");
+    gridToggle.checked = state.showGrid;
+    gridToggle.addEventListener("change", () => {
+      state.showGrid = gridToggle.checked;
+    });
+
+    const steamSelect = document.getElementById("setting-steam");
+    steamSelect.addEventListener("change", () => {
+      state.steamDensity = Number(steamSelect.value);
+    });
+
+    const speedSlider = document.getElementById("setting-speed");
+    const speedValue = document.getElementById("speed-value");
+    speedSlider.addEventListener("input", () => {
+      state.cameraSpeed = Number(speedSlider.value);
+      speedValue.textContent = speedSlider.value;
     });
   }
 
@@ -191,7 +279,8 @@
   function triggerGeyserEruption() {
     state.steamPulse = 1;
     for (const vent of WORLD.vents) {
-      for (let i = 0; i < 12; i++) {
+      const count = Math.round(10 * state.steamDensity);
+      for (let i = 0; i < count; i++) {
         spawnSteam(vent.x, vent.y - 16, vent.size * 1.9);
       }
     }
@@ -201,15 +290,21 @@
     window.addEventListener("resize", resizeCanvas);
 
     window.addEventListener("keydown", (event) => {
+      if (event.code === "Escape" && state.screen !== "menu") {
+        showScreen("menu");
+        return;
+      }
       if (event.code === "ArrowLeft" || event.code === "KeyA") {
         state.keys.left = true;
       } else if (event.code === "ArrowRight" || event.code === "KeyD") {
         state.keys.right = true;
-      } else if (event.code === "Space") {
+      } else if (event.code === "Space" && state.screen === "playing") {
         event.preventDefault();
         triggerGeyserEruption();
       } else if (event.code === "KeyG") {
         state.showGrid = !state.showGrid;
+        const gridToggle = document.getElementById("setting-grid");
+        if (gridToggle) gridToggle.checked = state.showGrid;
       }
     });
 
@@ -222,7 +317,9 @@
     });
 
     canvas.addEventListener("pointerdown", () => {
-      triggerGeyserEruption();
+      if (state.screen === "playing") {
+        triggerGeyserEruption();
+      }
     });
   }
 
@@ -248,33 +345,32 @@
     state.elapsed += dt;
     state.steamPulse = Math.max(0, state.steamPulse - dt * 1.15);
 
-    // Camera panning
     const maxCamX = CONFIG.worldWidth - CONFIG.virtualWidth;
-    if (state.keys.left) {
-      state.cameraX = Math.max(0, state.cameraX - CONFIG.cameraSpeed * dt);
-    }
-    if (state.keys.right) {
-      state.cameraX = Math.min(maxCamX, state.cameraX + CONFIG.cameraSpeed * dt);
+    if (state.screen === "playing") {
+      if (state.keys.left) {
+        state.cameraX = Math.max(0, state.cameraX - state.cameraSpeed * dt);
+      }
+      if (state.keys.right) {
+        state.cameraX = Math.min(maxCamX, state.cameraX + state.cameraSpeed * dt);
+      }
+    } else {
+      // Gentle cinematic pan while browsing menu screens
+      state.cameraX = maxCamX * (0.5 + 0.38 * Math.sin(state.elapsed * 0.14));
     }
 
-    // Drift sky clouds
     for (const c of state.clouds) {
       c.x += c.speed * dt;
-      if (c.x - c.w > CONFIG.worldWidth) {
-        c.x = -c.w;
-      }
+      if (c.x - c.w > CONFIG.worldWidth) c.x = -c.w;
     }
 
-    // Emit ambient steam from every vent
     for (const vent of WORLD.vents) {
       const cycle = Math.max(0, Math.sin(state.elapsed * 0.9 + vent.phase));
-      const chance = (0.14 + cycle * 0.16 + state.steamPulse * 0.45) * dt * 60;
+      const chance = (0.14 + cycle * 0.16 + state.steamPulse * 0.45) * state.steamDensity * dt * 60;
       if (Math.random() < chance * 0.35) {
         spawnSteam(vent.x, vent.y - 16, vent.size * (0.75 + cycle * 0.45 + state.steamPulse * 0.6));
       }
     }
 
-    // Update steam particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.life += dt;
@@ -287,7 +383,6 @@
       p.radius += 14 * dt;
     }
 
-    // Update thermal embers
     for (const e of state.embers) {
       e.x += (e.vx + Math.sin(state.elapsed * 1.5 + e.y * 0.02) * 6) * dt;
       e.y += e.vy * dt;
@@ -299,21 +394,18 @@
       if (e.x > CONFIG.worldWidth) e.x = 0;
     }
 
-    // Update FPS readout twice per second
     state.fpsTimer += dt;
     state.frameCount += 1;
     if (state.fpsTimer >= 0.5) {
       const fps = Math.round(state.frameCount / state.fpsTimer);
       state.fpsTimer = 0;
       state.frameCount = 0;
-      if (fpsDisplay) {
-        fpsDisplay.textContent = `FPS: ${fps}`;
-      }
+      if (fpsDisplay) fpsDisplay.textContent = `FPS: ${fps}`;
     }
   }
 
   // ---------------------------------------------------------------------------
-  // Rendering Helpers
+  // Rendering
   // ---------------------------------------------------------------------------
   function drawSkyAndSun() {
     const { virtualWidth: w, virtualHeight: h, colors } = CONFIG;
@@ -325,7 +417,6 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Warm geothermal sunset glow
     const sunX = 920 - state.cameraX * 0.08;
     const sunY = 230;
     const halo = ctx.createRadialGradient(sunX, sunY, 16, sunX, sunY, 260);
@@ -337,7 +428,6 @@
     ctx.arc(sunX, sunY, 260, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soft clouds
     ctx.fillStyle = "rgba(218, 228, 240, 0.08)";
     for (const c of state.clouds) {
       const cx = c.x - state.cameraX * 0.15;
@@ -353,14 +443,11 @@
     ctx.fillStyle = fillColor;
     ctx.beginPath();
     ctx.moveTo(points[0][0] + offsetX, CONFIG.virtualHeight);
-    for (const [x, y] of points) {
-      ctx.lineTo(x + offsetX, y);
-    }
+    for (const [x, y] of points) ctx.lineTo(x + offsetX, y);
     ctx.lineTo(points[points.length - 1][0] + offsetX, CONFIG.virtualHeight);
     ctx.closePath();
     ctx.fill();
 
-    // Atmospheric mist band at base of ridge
     if (mistColor) {
       const mist = ctx.createLinearGradient(0, 380, 0, 620);
       mist.addColorStop(0, "rgba(111, 227, 232, 0)");
@@ -374,16 +461,11 @@
   function drawGroundAndFissures() {
     const groundY = 602;
     const { colors } = CONFIG;
-
-    // Main basalt floor
     ctx.fillStyle = colors.basalt;
     ctx.fillRect(0, groundY, CONFIG.worldWidth, CONFIG.virtualHeight - groundY);
-
-    // Upper mineral edge
     ctx.fillStyle = colors.basaltTop;
     ctx.fillRect(0, groundY, CONFIG.worldWidth, 10);
 
-    // Glowing thermal fissures
     for (const f of WORLD.fissures) {
       const pulse = 0.55 + 0.3 * Math.sin(state.elapsed * 2.8 + f.x * 0.01) + state.steamPulse * 0.25;
       const glow = ctx.createRadialGradient(
@@ -398,7 +480,6 @@
       ctx.arc(f.x + f.w * 0.5, f.y, f.w * 0.85, 0, Math.PI * 2);
       ctx.fill();
 
-      // Molten crack line
       ctx.strokeStyle = colors.thermalCore;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -413,7 +494,6 @@
   function drawHotSprings() {
     const { colors } = CONFIG;
     for (const s of WORLD.hotSprings) {
-      // Cool cyan ambient glow above pool
       const glow = ctx.createRadialGradient(
         s.x + s.w * 0.5, s.y, 18,
         s.x + s.w * 0.5, s.y, s.w * 0.62
@@ -425,13 +505,11 @@
       ctx.arc(s.x + s.w * 0.5, s.y, s.w * 0.62, 0, Math.PI * 2);
       ctx.fill();
 
-      // Mineral rim
       ctx.fillStyle = colors.mineralRim;
       ctx.beginPath();
       ctx.roundRect(s.x - 10, s.y - 14, s.w + 20, s.h + 12, 14);
       ctx.fill();
 
-      // Pool water body
       const poolGrad = ctx.createLinearGradient(s.x, s.y - 10, s.x, s.y + s.h);
       poolGrad.addColorStop(0, colors.springSurface);
       poolGrad.addColorStop(1, colors.springDeep);
@@ -440,7 +518,6 @@
       ctx.roundRect(s.x, s.y - 10, s.w, s.h, 10);
       ctx.fill();
 
-      // Animated surface ripple lines
       ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 3; i++) {
@@ -456,10 +533,10 @@
 
   function drawPathways() {
     ctx.save();
-    ctx.strokeStyle = "#4d5f70";
-    ctx.lineWidth = 10;
     ctx.lineCap = "round";
     for (const p of WORLD.pathways) {
+      ctx.strokeStyle = "#4d5f70";
+      ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(p.x1, p.y1);
       ctx.lineTo(p.x2, p.y2);
@@ -473,8 +550,6 @@
       ctx.lineTo(p.x2, p.y2 - 3);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.strokeStyle = "#4d5f70";
-      ctx.lineWidth = 10;
     }
     ctx.restore();
   }
@@ -508,30 +583,24 @@
     const { colors } = CONFIG;
     for (const p of WORLD.platforms) {
       if (p.style === "rock") {
-        // Under-shelf shadow rock
         ctx.fillStyle = colors.basalt;
         ctx.beginPath();
         ctx.roundRect(p.x, p.y, p.w, p.h, 8);
         ctx.fill();
 
-        // Top mineral crust
         ctx.fillStyle = colors.basaltTop;
         ctx.beginPath();
         ctx.roundRect(p.x, p.y, p.w, 8, [8, 8, 2, 2]);
         ctx.fill();
 
-        // Subtle warm edge accent
         ctx.fillStyle = "rgba(217, 155, 67, 0.35)";
         ctx.fillRect(p.x + 12, p.y + 8, p.w - 24, 2);
       } else {
-        // Bimetallic steel & brass catwalk bridge
         ctx.fillStyle = colors.steelDark;
         ctx.fillRect(p.x, p.y + 6, p.w, p.h - 6);
-
         ctx.fillStyle = colors.steel;
         ctx.fillRect(p.x, p.y, p.w, 8);
 
-        // Truss ribs
         ctx.strokeStyle = colors.brass;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -542,7 +611,6 @@
         }
         ctx.stroke();
 
-        // End rivets
         ctx.fillStyle = colors.brass;
         ctx.beginPath();
         ctx.arc(p.x + 8, p.y + p.h * 0.5, 4, 0, Math.PI * 2);
@@ -554,8 +622,6 @@
 
   function drawObstaclesAndVents() {
     const { colors } = CONFIG;
-
-    // Obsidian crystal spires
     for (const sp of WORLD.spires) {
       ctx.save();
       ctx.translate(sp.x, sp.y);
@@ -577,7 +643,6 @@
       ctx.restore();
     }
 
-    // Geyser chimneys
     for (const v of WORLD.vents) {
       const w = 48 * v.size;
       const h = 24 * v.size;
@@ -596,7 +661,6 @@
   }
 
   function drawParticlesAndEmbers() {
-    // Steam plumes
     for (const p of state.particles) {
       const progress = p.life / p.maxLife;
       const alpha = (1 - progress) * 0.32;
@@ -606,7 +670,6 @@
       ctx.fill();
     }
 
-    // Floating thermal embers
     for (const e of state.embers) {
       ctx.globalAlpha = e.alpha;
       ctx.fillStyle = e.color;
@@ -634,7 +697,6 @@
   }
 
   function drawScreenOverlay() {
-    // Subtle atmospheric vignette
     const vig = ctx.createRadialGradient(
       CONFIG.virtualWidth * 0.5, CONFIG.virtualHeight * 0.45, 280,
       CONFIG.virtualWidth * 0.5, CONFIG.virtualHeight * 0.5, 760
@@ -644,23 +706,20 @@
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, CONFIG.virtualWidth, CONFIG.virtualHeight);
 
-    // Compact corner label
-    ctx.fillStyle = "rgba(230, 238, 245, 0.78)";
-    ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-    const camPct = Math.round((state.cameraX / (CONFIG.worldWidth - CONFIG.virtualWidth)) * 100);
-    ctx.fillText(`BASIN CAM: ${camPct}%`, 20, 30);
+    if (state.screen === "playing") {
+      ctx.fillStyle = "rgba(230, 238, 245, 0.78)";
+      ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      const camPct = Math.round((state.cameraX / (CONFIG.worldWidth - CONFIG.virtualWidth)) * 100);
+      ctx.fillText(`BASIN CAM: ${camPct}%`, 20, 30);
+    }
   }
 
-  // ---------------------------------------------------------------------------
-  // Main Render
-  // ---------------------------------------------------------------------------
   function render() {
     drawSkyAndSun();
     drawMountainLayer(FAR_MOUNTAINS, 0.22, CONFIG.colors.mountainFar, "rgba(111, 227, 232, 0.08)");
     drawMountainLayer(MID_MOUNTAINS, 0.45, CONFIG.colors.mountainMid, "rgba(244, 174, 92, 0.09)");
     drawMountainLayer(NEAR_CLIFFS, 0.72, CONFIG.colors.mountainNear, null);
 
-    // World-space layers
     ctx.save();
     ctx.translate(-state.cameraX, 0);
     drawPathways();
@@ -677,14 +736,11 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Animation Loop
+  // Loop & Boot
   // ---------------------------------------------------------------------------
   function frame(timestamp) {
-    if (!state.lastTimestamp) {
-      state.lastTimestamp = timestamp;
-    }
-    const rawDelta = (timestamp - state.lastTimestamp) / 1000;
-    const dt = Math.min(rawDelta, CONFIG.maxDeltaSeconds);
+    if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+    const dt = Math.min((timestamp - state.lastTimestamp) / 1000, CONFIG.maxDeltaSeconds);
     state.lastTimestamp = timestamp;
 
     update(dt);
@@ -692,11 +748,9 @@
     requestAnimationFrame(frame);
   }
 
-  // ---------------------------------------------------------------------------
-  // Boot
-  // ---------------------------------------------------------------------------
   function init() {
     resizeCanvas();
+    setupUI();
     setupInput();
     requestAnimationFrame(frame);
   }
