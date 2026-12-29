@@ -348,6 +348,71 @@ body {
   gap: 10px;
 }
 
+/* Machine Control Panel */
+.machine-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(25, 39, 50, 0.85);
+  border: 1px solid var(--border-subtle);
+}
+
+.stat-box small {
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.stat-box strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.15rem;
+  color: var(--accent-steam);
+}
+
+.temp-meter {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(16, 24, 32, 0.9);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.temp-meter-fill {
+  height: 100%;
+  width: 38%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4ee0e8, #e09f3e, #ff5f45);
+  transition: width 0.12s linear;
+}
+
+.machine-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 16px 0 20px;
+}
+
+.menu-btn.danger {
+  border-color: rgba(255, 95, 69, 0.6);
+  background: rgba(255, 95, 69, 0.18);
+  color: #ffd3cb;
+}
+
+.menu-btn.danger:hover {
+  background: rgba(255, 95, 69, 0.34);
+  border-color: #ff5f45;
+}
+
 .control-bar {
   text-align: center;
   font-size: 0.85rem;

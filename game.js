@@ -60,6 +60,16 @@
     levels: document.getElementById("screen-levels"),
     instructions: document.getElementById("screen-instructions"),
     settings: document.getElementById("screen-settings"),
+    machine: document.getElementById("screen-machine"),
+  };
+
+  const machineUI = {
+    temp: document.getElementById("mp-temp"),
+    flex: document.getElementById("mp-flex"),
+    status: document.getElementById("mp-status"),
+    fill: document.getElementById("mp-temp-fill"),
+    slider: document.getElementById("mp-target-slider"),
+    targetVal: document.getElementById("mp-target-val"),
   };
 
   // ---------------------------------------------------------------------------
@@ -201,14 +211,18 @@
       el.classList.toggle("is-active", name === target);
     }
 
-    const isPlaying = target === "playing";
+    const isPlaying = target === "playing" || target === "machine";
     hudMenuBtn.hidden = !isPlaying;
 
-    if (isPlaying) {
+    if (target === "playing") {
       const level = LEVELS[state.selectedLevel];
       phaseDisplay.textContent = level.name.toUpperCase();
       footerHint.innerHTML =
-        "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> walk &bull; <kbd>Space</kbd>/<kbd>W</kbd> jump &bull; <kbd>E</kbd> heat machine &bull; <kbd>Q</kbd> cool/vent &bull; <kbd>Esc</kbd> menu";
+        "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> walk &bull; <kbd>Space</kbd>/<kbd>W</kbd> jump &bull; <kbd>F</kbd> machine panel &bull; <kbd>E</kbd>/<kbd>Q</kbd> heat/cool &bull; <kbd>Esc</kbd> menu";
+    } else if (target === "machine") {
+      phaseDisplay.textContent = "MACHINE PANEL";
+      footerHint.innerHTML =
+        "G1217 Control Panel &mdash; Adjust thermal load or press <kbd>Esc</kbd> / <kbd>F</kbd> to close";
     } else {
       phaseDisplay.textContent = "PHASE 3: MENU";
       footerHint.textContent = "Main Menu — Choose a mode to begin exploring the geothermal basin";
@@ -286,6 +300,44 @@
       state.cameraSpeed = Number(speedSlider.value);
       speedValue.textContent = speedSlider.value;
     });
+
+    // Machine control panel buttons
+    document.getElementById("mp-btn-close").addEventListener("click", () => {
+      showScreen("playing");
+    });
+    document.getElementById("mp-btn-heat").addEventListener("click", () => {
+      state.machine.targetTemp = Math.min(100, state.machine.targetTemp + 15);
+      triggerGeyserEruption();
+    });
+    document.getElementById("mp-btn-cool").addEventListener("click", () => {
+      state.machine.targetTemp = Math.max(20, state.machine.targetTemp - 15);
+      spawnSteam(state.machine.x + 34, state.machine.y - 170, 1.3);
+      spawnSteam(state.machine.x + state.machine.w - 34, state.machine.y - 170, 1.3);
+    });
+    document.getElementById("mp-btn-emergency").addEventListener("click", () => {
+      state.machine.targetTemp = 25;
+      for (let i = 0; i < 12; i++) {
+        spawnSteam(state.machine.x + 34, state.machine.y - 170, 1.8);
+        spawnSteam(state.machine.x + state.machine.w - 34, state.machine.y - 170, 1.8);
+      }
+    });
+    machineUI.slider.addEventListener("input", () => {
+      state.machine.targetTemp = Number(machineUI.slider.value);
+      machineUI.targetVal.textContent = machineUI.slider.value;
+    });
+  }
+
+  function isPlayerNearMachine() {
+    const p = state.player;
+    const m = state.machine;
+    const pCx = p.x + p.w * 0.5;
+    const pCy = p.y + p.h * 0.5;
+    return (
+      pCx >= m.x - 56 &&
+      pCx <= m.x + m.w + 56 &&
+      pCy >= m.y - m.h - 40 &&
+      pCy <= m.y + 20
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -328,8 +380,20 @@
     });
 
     window.addEventListener("keydown", (event) => {
-      if (event.code === "Escape" && state.screen !== "menu") {
-        showScreen("menu");
+      if (event.code === "Escape") {
+        if (state.screen === "machine") {
+          showScreen("playing");
+        } else if (state.screen !== "menu") {
+          showScreen("menu");
+        }
+        return;
+      }
+      if (event.code === "KeyF") {
+        if (state.screen === "machine") {
+          showScreen("playing");
+        } else if (state.screen === "playing" && isPlayerNearMachine()) {
+          showScreen("machine");
+        }
         return;
       }
       if (event.code === "ArrowLeft" || event.code === "KeyA") {
@@ -372,9 +436,20 @@
       }
     });
 
-    canvas.addEventListener("pointerdown", () => {
+    canvas.addEventListener("pointerdown", (event) => {
       if (state.screen === "playing") {
-        triggerGeyserEruption();
+        const rect = canvas.getBoundingClientRect();
+        const worldX = ((event.clientX - rect.left) / rect.width) * CONFIG.virtualWidth + state.cameraX;
+        const worldY = ((event.clientY - rect.top) / rect.height) * CONFIG.virtualHeight;
+        const m = state.machine;
+        const clickedMachine =
+          worldX >= m.x && worldX <= m.x + m.w && worldY >= m.y - m.h && worldY <= m.y;
+
+        if (clickedMachine) {
+          showScreen("machine");
+        } else {
+          triggerGeyserEruption();
+        }
       }
     });
   }
@@ -1108,6 +1183,19 @@
       spawnSteam(m.x + 34, m.y - 168, power);
       spawnSteam(m.x + m.w - 34, m.y - 168, power);
     }
+
+    // Keep open control panel synced with live machine state
+    if (state.screen === "machine") {
+      const tempNorm = Math.max(0, Math.min(1, (m.temp - 20) / 80));
+      const flexMm = ((tempNorm - 0.35) * 14).toFixed(1);
+      machineUI.temp.textContent = `${Math.round(m.temp)}°C`;
+      machineUI.flex.textContent = `${flexMm >= 0 ? "+" : ""}${flexMm} mm`;
+      machineUI.status.textContent = tempNorm < 0.4 ? "COOL" : tempNorm < 0.78 ? "OPTIMAL" : "OVERHEAT";
+      machineUI.status.style.color = tempNorm < 0.4 ? "#4ee0e8" : tempNorm < 0.78 ? "#e09f3e" : "#ff5f45";
+      machineUI.fill.style.width = `${Math.round(tempNorm * 100)}%`;
+      machineUI.slider.value = Math.round(m.targetTemp);
+      machineUI.targetVal.textContent = Math.round(m.targetTemp);
+    }
   }
 
   function drawBimetallicMachine() {
@@ -1280,8 +1368,25 @@
     ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
     ctx.textAlign = "center";
     ctx.fillText(`G1217 • ${Math.round(m.temp)}°C`, cx, baseY - 157);
-    ctx.textAlign = "left";
 
+    // Floating interaction prompt when player approaches the machine
+    if (state.screen === "playing" && isPlayerNearMachine()) {
+      const bob = Math.sin(state.elapsed * 4) * 3;
+      const py = baseY - 216 + bob;
+      ctx.fillStyle = "rgba(12, 22, 31, 0.9)";
+      ctx.strokeStyle = "#e09f3e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cx - 104, py - 16, 208, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f5c976";
+      ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.fillText("[F] or Click • Control Panel", cx, py + 2);
+    }
+
+    ctx.textAlign = "left";
     ctx.restore();
   }
 

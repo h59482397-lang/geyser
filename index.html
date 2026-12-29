@@ -135,6 +135,49 @@
           </div>
         </div>
       </section>
+      <!-- Machine Control Panel -->
+      <section class="screen" id="screen-machine" aria-label="Machine control panel">
+        <div class="panel-card machine-panel">
+          <div class="panel-header">
+            <p class="menu-eyebrow">G1217 INTERFACE</p>
+            <h2 class="panel-title">Bimetallic Control Panel</h2>
+          </div>
+
+          <div class="machine-stats">
+            <div class="stat-box">
+              <small>TEMPERATURE</small>
+              <strong id="mp-temp">48°C</strong>
+            </div>
+            <div class="stat-box">
+              <small>STRIP FLEX</small>
+              <strong id="mp-flex">+2.4 mm</strong>
+            </div>
+            <div class="stat-box">
+              <small>STATUS</small>
+              <strong id="mp-status">OPTIMAL</strong>
+            </div>
+          </div>
+
+          <div class="temp-meter" aria-hidden="true">
+            <div class="temp-meter-fill" id="mp-temp-fill"></div>
+          </div>
+
+          <label class="setting-row" for="mp-target-slider">
+            <span>Target Heat (<span id="mp-target-val">52</span>°C)</span>
+            <input id="mp-target-slider" type="range" min="20" max="100" step="1" value="52" />
+          </label>
+
+          <div class="machine-actions">
+            <button class="menu-btn" id="mp-btn-cool" type="button">Vent / Cool (-15°C)</button>
+            <button class="menu-btn primary" id="mp-btn-heat" type="button">Inject Steam (+15°C)</button>
+            <button class="menu-btn danger" id="mp-btn-emergency" type="button">Emergency Vent</button>
+          </div>
+
+          <div class="panel-footer">
+            <button class="menu-btn" id="mp-btn-close" type="button">Close (Esc)</button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="control-bar">
