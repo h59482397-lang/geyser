@@ -61,6 +61,7 @@
     instructions: document.getElementById("screen-instructions"),
     settings: document.getElementById("screen-settings"),
     machine: document.getElementById("screen-machine"),
+    complete: document.getElementById("screen-complete"),
   };
 
   const machineUI = {
@@ -192,6 +193,8 @@
       latchADone: false,
       latchBDone: false,
       completed: false,
+      completeTimer: 0,
+      completeShown: false,
       movedOnce: false,
       jumpedOnce: false,
       openedPanelOnce: false,
@@ -247,6 +250,9 @@
       phaseDisplay.textContent = "MACHINE PANEL";
       footerHint.innerHTML =
         "G1217 Control Panel &mdash; Adjust thermal load or press <kbd>Esc</kbd> / <kbd>F</kbd> to close";
+    } else if (target === "complete") {
+      phaseDisplay.textContent = "COMPLETE";
+      footerHint.textContent = "Circuit Synchronized — Choose Next Level, Restart, or Main Menu";
     } else {
       phaseDisplay.textContent = "PHASE 3: MENU";
       footerHint.textContent = "Main Menu — Choose a mode to begin exploring the geothermal basin";
@@ -265,6 +271,21 @@
     state.player.animState = "idle";
     state.cameraX = level.startCamX;
     levelDisplay.textContent = level.code;
+
+    // Reset machine & Level 1 progress cleanly
+    state.machine.temp = 40;
+    state.machine.targetTemp = 40;
+    state.machine.bendAngle = -2;
+    state.machine.bendPx = -8;
+    state.machine.latches = { a: false, b: false, c: false };
+    state.level1.reachedMachine = false;
+    state.level1.latchADone = false;
+    state.level1.latchBDone = false;
+    state.level1.completed = false;
+    state.level1.completeTimer = 0;
+    state.level1.completeShown = false;
+    state.level1.warnShown = false;
+
     triggerGeyserEruption();
     showScreen("playing");
   }
@@ -348,6 +369,17 @@
     machineUI.slider.addEventListener("input", () => {
       state.machine.targetTemp = Number(machineUI.slider.value);
       machineUI.targetVal.textContent = machineUI.slider.value;
+    });
+
+    // Level complete screen buttons
+    document.getElementById("btn-complete-next").addEventListener("click", () => {
+      startLevel(Math.min(LEVELS.length - 1, state.selectedLevel + 1));
+    });
+    document.getElementById("btn-complete-restart").addEventListener("click", () => {
+      startLevel(state.selectedLevel);
+    });
+    document.getElementById("btn-complete-menu").addEventListener("click", () => {
+      showScreen("menu");
     });
   }
 
@@ -1345,7 +1377,20 @@
       // Complete Level 1 only when all required latches are activated correctly
       if (!l1.completed && l1.latchADone && l1.latchBDone && !m.latches.c) {
         l1.completed = true;
-        showToast("★ LEVEL 1 COMPLETE — All Circuits Calibrated!", "#38e58c", 4.0);
+        l1.completeTimer = 0.9;
+        showToast("★ CIRCUIT SYNCHRONIZED — Level 1 Complete!", "#38e58c", 3.5);
+        for (let i = 0; i < 20; i++) {
+          spawnSteam(m.x + 34, m.y - 170, 1.7);
+          spawnSteam(m.x + m.w - 34, m.y - 170, 1.7);
+        }
+      }
+
+      if (l1.completed && !l1.completeShown) {
+        l1.completeTimer -= dt;
+        if (l1.completeTimer <= 0) {
+          l1.completeShown = true;
+          showScreen("complete");
+        }
       }
     }
 

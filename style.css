@@ -482,6 +482,53 @@ body {
   border-color: #ff5f45;
 }
 
+/* Level Complete Screen */
+.complete-card {
+  border-color: rgba(56, 229, 140, 0.55);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 0 40px rgba(56, 229, 140, 0.16);
+}
+
+.sync-ring {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #0c161f;
+  background: linear-gradient(135deg, #38e58c, #6fe3e8);
+  box-shadow: 0 0 24px rgba(56, 229, 140, 0.55);
+  animation: sync-pop 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes sync-pop {
+  from { transform: scale(0.95); box-shadow: 0 0 14px rgba(56, 229, 140, 0.4); }
+  to { transform: scale(1.06); box-shadow: 0 0 30px rgba(56, 229, 140, 0.75); }
+}
+
+.complete-eyebrow {
+  color: #38e58c;
+}
+
+.complete-title {
+  font-size: clamp(1.7rem, 3.3vw, 2.35rem);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: linear-gradient(135deg, #ffffff 15%, #38e58c 60%, #f5c976 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  margin-bottom: 10px;
+}
+
+.complete-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
 .control-bar {
   text-align: center;
   font-size: 0.85rem;
