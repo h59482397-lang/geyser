@@ -192,6 +192,9 @@
       latchADone: false,
       latchBDone: false,
       completed: false,
+      movedOnce: false,
+      jumpedOnce: false,
+      openedPanelOnce: false,
     },
     particles: [],
     embers: [],
@@ -234,6 +237,7 @@
       footerHint.innerHTML =
         "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> walk &bull; <kbd>Space</kbd>/<kbd>W</kbd> jump &bull; <kbd>F</kbd> machine panel &bull; <kbd>E</kbd>/<kbd>Q</kbd> heat/cool &bull; <kbd>Esc</kbd> menu";
     } else if (target === "machine") {
+      state.level1.openedPanelOnce = true;
       phaseDisplay.textContent = "MACHINE PANEL";
       footerHint.innerHTML =
         "G1217 Control Panel &mdash; Adjust thermal load or press <kbd>Esc</kbd> / <kbd>F</kbd> to close";
@@ -891,6 +895,45 @@
           ctx.fillStyle = item.done ? "#38e58c" : "#98aec0";
           ctx.fillText(`${item.done ? "✓" : "○"} ${item.text}`, bx + 12, iy);
         });
+
+        // Guided Level 1 Tutorial Banner (bottom-center)
+        if (!l1.completed) {
+          let tipTitle = "TUTORIAL 1/4 • MOVEMENT";
+          let tipText = "Use A / D (← / →) to walk and Space / ↑ to jump across platforms.";
+          if (l1.latchADone) {
+            tipTitle = "TUTORIAL 4/4 • LATCH ACTIVATED";
+            tipText = "Latch A (VALVE) is ON at ≥45°C! Heat gently to 65–84°C for Latch B.";
+          } else if (l1.openedPanelOnce || l1.reachedMachine) {
+            tipTitle = "TUTORIAL 3/4 • THERMAL BENDING";
+            tipText = "Press E or use the panel to heat the strip—watch brass & steel bend up to Latch A (45°C).";
+          } else if (l1.movedOnce || l1.jumpedOnce) {
+            tipTitle = "TUTORIAL 2/4 • MACHINE INTERACTION";
+            tipText = "Walk right to the G1217 bimetallic machine and press [F] or click it.";
+          }
+
+          const tw = 690;
+          const th = 56;
+          const tx = (CONFIG.virtualWidth - tw) * 0.5;
+          const ty = CONFIG.virtualHeight - 76;
+
+          ctx.fillStyle = "rgba(12, 22, 31, 0.9)";
+          ctx.strokeStyle = l1.latchADone ? "#38e58c" : "#e09f3e";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(tx, ty, tw, th, 10);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.textAlign = "center";
+          ctx.fillStyle = l1.latchADone ? "#38e58c" : "#f5c976";
+          ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.fillText(tipTitle, CONFIG.virtualWidth * 0.5, ty + 20);
+
+          ctx.fillStyle = "#e6eef5";
+          ctx.font = "500 13px 'Segoe UI', system-ui, sans-serif";
+          ctx.fillText(tipText, CONFIG.virtualWidth * 0.5, ty + 40);
+          ctx.textAlign = "left";
+        }
       }
     }
   }
@@ -935,6 +978,7 @@
     if (moveDir !== 0) {
       p.vx = moveDir * moveSpeed;
       p.facing = moveDir;
+      state.level1.movedOnce = true;
     } else {
       p.vx *= Math.pow(0.0005, dt);
       if (Math.abs(p.vx) < 4) p.vx = 0;
@@ -954,6 +998,7 @@
       p.grounded = false;
       p.coyoteTimer = 0;
       p.jumpBufferTimer = 0;
+      state.level1.jumpedOnce = true;
       spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.55);
     }
 
