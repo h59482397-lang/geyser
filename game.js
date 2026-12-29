@@ -39,9 +39,9 @@
   });
 
   const LEVELS = [
-    { id: 0, code: "ZONE 01", name: "Basalt Shelf", startCamX: 0 },
-    { id: 1, code: "ZONE 02", name: "Thermal Rift", startCamX: 384 },
-    { id: 2, code: "ZONE 03", name: "Brass Spire", startCamX: 768 },
+    { id: 0, code: "ZONE 01", name: "Basalt Shelf", startCamX: 0, spawnX: 200, spawnY: 540 },
+    { id: 1, code: "ZONE 02", name: "Thermal Rift", startCamX: 384, spawnX: 820, spawnY: 388 },
+    { id: 2, code: "ZONE 03", name: "Brass Spire", startCamX: 768, spawnX: 1500, spawnY: 328 },
   ];
 
   // ---------------------------------------------------------------------------
@@ -143,7 +143,19 @@
     cameraSpeed: 360,
     cameraX: 280,
     steamPulse: 0,
-    keys: { left: false, right: false },
+    keys: { left: false, right: false, jump: false },
+    player: {
+      x: 200,
+      y: 540,
+      w: 32,
+      h: 62,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      grounded: false,
+      animState: "idle", // "idle" | "walk" | "jump" | "fall"
+      animTime: 0,
+    },
     particles: [],
     embers: [],
     clouds: [
@@ -183,7 +195,7 @@
       const level = LEVELS[state.selectedLevel];
       phaseDisplay.textContent = level.name.toUpperCase();
       footerHint.innerHTML =
-        "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> or <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> to pan &bull; <kbd>Space</kbd> to erupt geysers &bull; <kbd>G</kbd> grid &bull; <kbd>Esc</kbd> menu";
+        "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> walk &bull; <kbd>Space</kbd>/<kbd>W</kbd> jump &bull; <kbd>E</kbd>/Click erupt geysers &bull; <kbd>Esc</kbd> menu";
     } else {
       phaseDisplay.textContent = "PHASE 3: MENU";
       footerHint.textContent = "Main Menu — Choose a mode to begin exploring the geothermal basin";
@@ -193,6 +205,13 @@
   function startLevel(levelIndex) {
     state.selectedLevel = levelIndex;
     const level = LEVELS[levelIndex];
+    state.player.x = level.spawnX;
+    state.player.y = level.spawnY;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.facing = 1;
+    state.player.grounded = false;
+    state.player.animState = "idle";
     state.cameraX = level.startCamX;
     levelDisplay.textContent = level.code;
     triggerGeyserEruption();
@@ -298,8 +317,13 @@
         state.keys.left = true;
       } else if (event.code === "ArrowRight" || event.code === "KeyD") {
         state.keys.right = true;
-      } else if (event.code === "Space" && state.screen === "playing") {
+      } else if (
+        (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") &&
+        state.screen === "playing"
+      ) {
         event.preventDefault();
+        state.keys.jump = true;
+      } else if (event.code === "KeyE" && state.screen === "playing") {
         triggerGeyserEruption();
       } else if (event.code === "KeyG") {
         state.showGrid = !state.showGrid;
@@ -313,6 +337,8 @@
         state.keys.left = false;
       } else if (event.code === "ArrowRight" || event.code === "KeyD") {
         state.keys.right = false;
+      } else if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+        state.keys.jump = false;
       }
     });
 
@@ -347,15 +373,14 @@
 
     const maxCamX = CONFIG.worldWidth - CONFIG.virtualWidth;
     if (state.screen === "playing") {
-      if (state.keys.left) {
-        state.cameraX = Math.max(0, state.cameraX - state.cameraSpeed * dt);
-      }
-      if (state.keys.right) {
-        state.cameraX = Math.min(maxCamX, state.cameraX + state.cameraSpeed * dt);
-      }
+      updatePlayer(dt);
+      const targetCamX = state.player.x + state.player.w * 0.5 - CONFIG.virtualWidth * 0.5;
+      const clampedTarget = Math.max(0, Math.min(maxCamX, targetCamX));
+      state.cameraX += (clampedTarget - state.cameraX) * Math.min(1, dt * 6);
     } else {
       // Gentle cinematic pan while browsing menu screens
       state.cameraX = maxCamX * (0.5 + 0.38 * Math.sin(state.elapsed * 0.14));
+      state.player.animTime += dt;
     }
 
     for (const c of state.clouds) {
@@ -714,6 +739,246 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Player Physics & Animation
+  // ---------------------------------------------------------------------------
+  function updatePlayer(dt) {
+    const p = state.player;
+    const moveSpeed = Math.max(220, state.cameraSpeed * 0.85);
+    const gravity = 1480;
+    const jumpVelocity = -610;
+    const groundY = 602;
+
+    // Horizontal movement
+    let moveDir = 0;
+    if (state.keys.left) moveDir -= 1;
+    if (state.keys.right) moveDir += 1;
+
+    if (moveDir !== 0) {
+      p.vx = moveDir * moveSpeed;
+      p.facing = moveDir;
+    } else {
+      p.vx *= Math.pow(0.001, dt);
+      if (Math.abs(p.vx) < 4) p.vx = 0;
+    }
+
+    // Jump
+    if (state.keys.jump && p.grounded) {
+      p.vy = jumpVelocity;
+      p.grounded = false;
+      spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.55);
+    }
+
+    // Gravity
+    p.vy = Math.min(920, p.vy + gravity * dt);
+
+    const prevBottom = p.y + p.h;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Keep inside world bounds
+    p.x = Math.max(12, Math.min(CONFIG.worldWidth - p.w - 12, p.x));
+
+    // Collision with platforms (one-way top landing) & ground
+    p.grounded = false;
+    const nextBottom = p.y + p.h;
+
+    if (p.vy >= 0) {
+      for (const plat of WORLD.platforms) {
+        const overlapsX = p.x + p.w > plat.x + 4 && p.x < plat.x + plat.w - 4;
+        if (overlapsX && prevBottom <= plat.y + 8 && nextBottom >= plat.y) {
+          p.y = plat.y - p.h;
+          p.vy = 0;
+          p.grounded = true;
+          break;
+        }
+      }
+    }
+
+    if (!p.grounded && p.y + p.h >= groundY) {
+      p.y = groundY - p.h;
+      p.vy = 0;
+      p.grounded = true;
+    }
+
+    // Animation state selection
+    if (!p.grounded) {
+      p.animState = p.vy < 0 ? "jump" : "fall";
+    } else if (Math.abs(p.vx) > 20) {
+      p.animState = "walk";
+    } else {
+      p.animState = "idle";
+    }
+
+    p.animTime += dt;
+  }
+
+  function drawPlayer() {
+    const p = state.player;
+    const t = p.animTime;
+    const cx = p.x + p.w * 0.5;
+    const footY = p.y + p.h;
+
+    // Contact shadow on ground/platform
+    if (p.grounded) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(cx, footY + 2, 18, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(cx, p.y + 30);
+    ctx.scale(p.facing, 1);
+
+    // Pose offsets per animation state
+    let bob = 0;
+    let legSwing = 0;
+    let armSwing = 0;
+    let tilt = 0;
+
+    if (p.animState === "idle") {
+      bob = Math.sin(t * 2.6) * 2;
+      armSwing = Math.sin(t * 2.6) * 0.08;
+    } else if (p.animState === "walk") {
+      bob = Math.abs(Math.sin(t * 9.5)) * -3.5;
+      legSwing = Math.sin(t * 9.5) * 0.55;
+      armSwing = -Math.sin(t * 9.5) * 0.45;
+      tilt = 0.06;
+    } else if (p.animState === "jump") {
+      bob = -2;
+      legSwing = 0.32;
+      armSwing = -0.85;
+      tilt = -0.05;
+    } else if (p.animState === "fall") {
+      bob = 1;
+      legSwing = -0.25;
+      armSwing = -1.15;
+      tilt = 0.08;
+    }
+
+    ctx.translate(0, bob);
+    ctx.rotate(tilt);
+
+    // Pressurized thermal backpack & safety valve
+    ctx.fillStyle = "#5c6f7e";
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-20, -10, 12, 24, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Glowing pressure gauge dot
+    ctx.fillStyle = "#6fe3e8";
+    ctx.beginPath();
+    ctx.arc(-14, -2, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Back leg + insulated boot
+    ctx.save();
+    ctx.translate(-3, 12);
+    ctx.rotate(-legSwing);
+    ctx.fillStyle = "#b8c7d4";
+    ctx.beginPath();
+    ctx.roundRect(-5, 0, 10, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = "#2b3742";
+    ctx.beginPath();
+    ctx.roundRect(-6, 12, 14, 8, 3);
+    ctx.fill();
+    ctx.fillStyle = "#e09f3e";
+    ctx.fillRect(4, 15, 4, 4);
+    ctx.restore();
+
+    // Back arm
+    ctx.save();
+    ctx.translate(2, -4);
+    ctx.rotate(-armSwing);
+    ctx.fillStyle = "#c9d6e0";
+    ctx.beginPath();
+    ctx.roundRect(-4, 0, 8, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = "#e09f3e";
+    ctx.beginPath();
+    ctx.arc(0, 16, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Heat-resistant suit torso
+    ctx.fillStyle = "#e8eef2";
+    ctx.strokeStyle = "#3a4c5c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-11, -10, 22, 24, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    // Safety harness & chest beacon
+    ctx.fillStyle = "#e09f3e";
+    ctx.fillRect(-10, 1, 20, 4);
+    ctx.fillStyle = "#6fe3e8";
+    ctx.beginPath();
+    ctx.arc(3, -3, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front leg + insulated boot
+    ctx.save();
+    ctx.translate(4, 12);
+    ctx.rotate(legSwing);
+    ctx.fillStyle = "#dce6ee";
+    ctx.beginPath();
+    ctx.roundRect(-5, 0, 10, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = "#232e38";
+    ctx.beginPath();
+    ctx.roundRect(-6, 12, 14, 8, 3);
+    ctx.fill();
+    ctx.fillStyle = "#f4c97a";
+    ctx.fillRect(4, 15, 4, 4);
+    ctx.restore();
+
+    // Front arm
+    ctx.save();
+    ctx.translate(-2, -3);
+    ctx.rotate(armSwing);
+    ctx.fillStyle = "#e8eef2";
+    ctx.beginPath();
+    ctx.roundRect(-4, 0, 8, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = "#f4c97a";
+    ctx.beginPath();
+    ctx.arc(0, 16, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Domed geothermal helmet
+    ctx.fillStyle = "#f0f4f7";
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, -19, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing cyan thermal visor
+    ctx.fillStyle = "#173c4d";
+    ctx.beginPath();
+    ctx.roundRect(-1, -24, 13, 9, 4);
+    ctx.fill();
+    ctx.fillStyle = "#6fe3e8";
+    ctx.beginPath();
+    ctx.roundRect(1, -22, 9, 4, 2);
+    ctx.fill();
+
+    // Helmet headlamp
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.arc(7, -30, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     drawSkyAndSun();
     drawMountainLayer(FAR_MOUNTAINS, 0.22, CONFIG.colors.mountainFar, "rgba(111, 227, 232, 0.08)");
@@ -728,6 +993,7 @@
     drawHotSprings();
     drawPlatforms();
     drawObstaclesAndVents();
+    drawPlayer();
     drawParticlesAndEmbers();
     drawOptionalGrid();
     ctx.restore();
