@@ -188,6 +188,14 @@
       ventCooldown: 0,
       latches: { a: false, b: false, c: false },
     },
+    auxMachine: {
+      x: 1420,
+      y: 390,
+      w: 140,
+      h: 118,
+      temp: 58,
+      phase: 1.7,
+    },
     level1: {
       reachedMachine: false,
       latchADone: false,
@@ -597,19 +605,28 @@
   // ---------------------------------------------------------------------------
   function drawSkyAndSun() {
     const { virtualWidth: w, virtualHeight: h, colors } = CONFIG;
+    const isLevel2 = state.selectedLevel === 1;
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, colors.skyTop);
-    grad.addColorStop(0.55, colors.skyMid);
-    grad.addColorStop(0.85, colors.skyHorizon);
-    grad.addColorStop(1, "#2a1f24");
+    if (isLevel2) {
+      // Advanced volcanic crimson-violet dusk sky for Level 2
+      grad.addColorStop(0, "#1a1124");
+      grad.addColorStop(0.55, "#2f1b38");
+      grad.addColorStop(0.85, "#612c2e");
+      grad.addColorStop(1, "#331618");
+    } else {
+      grad.addColorStop(0, colors.skyTop);
+      grad.addColorStop(0.55, colors.skyMid);
+      grad.addColorStop(0.85, colors.skyHorizon);
+      grad.addColorStop(1, "#2a1f24");
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
     const sunX = 920 - state.cameraX * 0.08;
     const sunY = 230;
     const halo = ctx.createRadialGradient(sunX, sunY, 16, sunX, sunY, 260);
-    halo.addColorStop(0, "rgba(255, 209, 122, 0.55)");
-    halo.addColorStop(0.35, colors.sunGlow);
+    halo.addColorStop(0, isLevel2 ? "rgba(255, 130, 82, 0.58)" : "rgba(255, 209, 122, 0.55)");
+    halo.addColorStop(0.35, isLevel2 ? "rgba(255, 95, 69, 0.3)" : colors.sunGlow);
     halo.addColorStop(1, "rgba(244, 174, 92, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -1396,7 +1413,13 @@
 
     m.valveAngle += dt * (0.4 + (m.temp / 100) * 2.4);
 
-    // Emit steam from dual machine exhaust nozzles
+    // Gentle thermal cycle for Level 2's auxiliary G1218 machine
+    if (state.selectedLevel === 1) {
+      state.auxMachine.temp = 58 + Math.sin(state.elapsed * 0.9 + state.auxMachine.phase) * 26;
+      if (Math.random() < 0.14 * state.steamDensity) {
+        spawnSteam(state.auxMachine.x + state.auxMachine.w * 0.5, state.auxMachine.y - 108, 0.9);
+      }
+    }
     m.ventCooldown = Math.max(0, m.ventCooldown - dt);
     const highHeat = m.latches.b;
     if (Math.random() < (highHeat ? 0.35 : 0.08) * state.steamDensity) {
@@ -1683,6 +1706,53 @@
     ctx.restore();
   }
 
+  function drawAuxMachine() {
+    if (state.selectedLevel !== 1) return;
+    const m = state.auxMachine;
+    const cx = m.x + m.w * 0.5;
+    const tempNorm = Math.max(0, Math.min(1, (m.temp - 20) / 80));
+    const bend = (tempNorm - 0.35) * 40;
+    const active = m.temp >= 60;
+    const lampColor = m.temp >= 80 ? "#ff5f45" : active ? "#38e58c" : "#4a5c6b";
+
+    ctx.save();
+    // Compact elevated chassis
+    ctx.fillStyle = "#222e39";
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(m.x, m.y - m.h, m.w, m.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Two-layer bimetallic strip
+    ctx.strokeStyle = "#9ec3dc";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(m.x + 18, m.y - 54);
+    ctx.quadraticCurveTo(cx, m.y - 54 - bend, m.x + m.w - 18, m.y - 54);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(m.x + 18, m.y - 47);
+    ctx.quadraticCurveTo(cx, m.y - 47 - bend, m.x + m.w - 18, m.y - 47);
+    ctx.stroke();
+
+    // Status lamp & label
+    ctx.fillStyle = lampColor;
+    ctx.beginPath();
+    ctx.arc(cx, m.y - 96, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#e6eef5";
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`G1218 • ${Math.round(m.temp)}°C`, cx, m.y - 16);
+    ctx.restore();
+  }
+
   function render() {
     drawSkyAndSun();
     drawMountainLayer(FAR_MOUNTAINS, 0.22, CONFIG.colors.mountainFar, "rgba(111, 227, 232, 0.08)");
@@ -1698,6 +1768,7 @@
     drawPlatforms();
     drawObstaclesAndVents();
     drawBimetallicMachine();
+    drawAuxMachine();
     drawPlayer();
     drawParticlesAndEmbers();
     drawOptionalGrid();
