@@ -159,6 +159,16 @@
       animState: "idle", // "idle" | "walk" | "jump" | "fall"
       animTime: 0,
     },
+    machine: {
+      x: 940,
+      y: 602,
+      w: 220,
+      h: 195,
+      temp: 48, // 20..100 C
+      targetTemp: 52,
+      valveAngle: 0,
+      ventCooldown: 0,
+    },
     particles: [],
     embers: [],
     clouds: [
@@ -198,7 +208,7 @@
       const level = LEVELS[state.selectedLevel];
       phaseDisplay.textContent = level.name.toUpperCase();
       footerHint.innerHTML =
-        "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> walk &bull; <kbd>Space</kbd>/<kbd>W</kbd> jump &bull; <kbd>E</kbd>/Click erupt geysers &bull; <kbd>Esc</kbd> menu";
+        "Exploring Basin &mdash; <kbd>A</kbd>/<kbd>D</kbd> walk &bull; <kbd>Space</kbd>/<kbd>W</kbd> jump &bull; <kbd>E</kbd> heat machine &bull; <kbd>Q</kbd> cool/vent &bull; <kbd>Esc</kbd> menu";
     } else {
       phaseDisplay.textContent = "PHASE 3: MENU";
       footerHint.textContent = "Main Menu — Choose a mode to begin exploring the geothermal basin";
@@ -338,7 +348,13 @@
         }
         state.keys.jump = true;
       } else if (event.code === "KeyE" && state.screen === "playing") {
+        state.machine.targetTemp = Math.min(100, state.machine.targetTemp + 16);
+        state.machine.ventCooldown = 0.25;
         triggerGeyserEruption();
+      } else if (event.code === "KeyQ" && state.screen === "playing") {
+        state.machine.targetTemp = Math.max(20, state.machine.targetTemp - 18);
+        spawnSteam(state.machine.x + 34, state.machine.y - 165, 1.3);
+        spawnSteam(state.machine.x + state.machine.w - 34, state.machine.y - 165, 1.3);
       } else if (event.code === "KeyG") {
         state.showGrid = !state.showGrid;
         const gridToggle = document.getElementById("setting-grid");
@@ -384,6 +400,7 @@
   function update(dt) {
     state.elapsed += dt;
     state.steamPulse = Math.max(0, state.steamPulse - dt * 1.15);
+    updateMachine(dt);
 
     const maxCamX = CONFIG.worldWidth - CONFIG.virtualWidth;
     if (state.screen === "playing") {
@@ -422,6 +439,7 @@
       p.radius += 14 * dt;
     }
 
+    // Update embers
     for (const e of state.embers) {
       e.x += (e.vx + Math.sin(state.elapsed * 1.5 + e.y * 0.02) * 6) * dt;
       e.y += e.vy * dt;
@@ -709,6 +727,7 @@
       ctx.fill();
     }
 
+    // Update embers
     for (const e of state.embers) {
       ctx.globalAlpha = e.alpha;
       ctx.fillStyle = e.color;
@@ -1070,6 +1089,202 @@
     ctx.restore();
   }
 
+  // ---------------------------------------------------------------------------
+  // Vent-Steam Bimetallic Machine (Phase 7)
+  // ---------------------------------------------------------------------------
+  function updateMachine(dt) {
+    const m = state.machine;
+    // Gentle natural thermal drift toward ambient equilibrium when idle
+    const ambient = 50 + Math.sin(state.elapsed * 0.45) * 14;
+    m.targetTemp += (ambient - m.targetTemp) * dt * 0.08;
+    m.temp += (m.targetTemp - m.temp) * Math.min(1, dt * 2.8);
+    m.valveAngle += dt * (0.4 + (m.temp / 100) * 2.4);
+
+    // Emit steam from dual machine exhaust nozzles
+    m.ventCooldown = Math.max(0, m.ventCooldown - dt);
+    const highHeat = m.temp > 70;
+    if (Math.random() < (highHeat ? 0.35 : 0.08) * state.steamDensity) {
+      const power = highHeat ? 1.25 : 0.65;
+      spawnSteam(m.x + 34, m.y - 168, power);
+      spawnSteam(m.x + m.w - 34, m.y - 168, power);
+    }
+  }
+
+  function drawBimetallicMachine() {
+    const m = state.machine;
+    const x = m.x;
+    const baseY = m.y;
+    const w = m.w;
+    const cx = x + w * 0.5;
+    const tempNorm = Math.max(0, Math.min(1, (m.temp - 20) / 80));
+
+    // Status color from cool cyan -> amber -> overheat red
+    const statusColor =
+      tempNorm < 0.45 ? "#4ee0e8" : tempNorm < 0.78 ? "#e09f3e" : "#ff5f45";
+
+    ctx.save();
+
+    // Ambient thermal glow behind the strip
+    const glow = ctx.createRadialGradient(cx, baseY - 102, 12, cx, baseY - 102, 108);
+    glow.addColorStop(0, tempNorm > 0.75 ? "rgba(255, 95, 69, 0.28)" : "rgba(224, 159, 62, 0.2)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, baseY - 102, 108, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Heavy riveted foundation base
+    ctx.fillStyle = "#222e39";
+    ctx.strokeStyle = "#8f6122";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x, baseY - 34, w, 34, [8, 8, 2, 2]);
+    ctx.fill();
+    ctx.stroke();
+
+    // Side structural columns
+    ctx.fillStyle = "#2b3b4a";
+    ctx.strokeStyle = "#5c758a";
+    ctx.lineWidth = 2;
+    ctx.fillRect(x + 14, baseY - 156, 22, 124);
+    ctx.strokeRect(x + 14, baseY - 156, 22, 124);
+    ctx.fillRect(x + w - 36, baseY - 156, 22, 124);
+    ctx.strokeRect(x + w - 36, baseY - 156, 22, 124);
+
+    // Top manifold beam
+    ctx.fillStyle = "#24323f";
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x + 8, baseY - 172, w - 16, 22, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Dual steam exhaust nozzles
+    for (const nx of [x + 34, x + w - 34]) {
+      ctx.fillStyle = "#3a4d5e";
+      ctx.strokeStyle = "#e09f3e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(nx - 14, baseY - 186, 28, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = statusColor;
+      ctx.fillRect(nx - 9, baseY - 186, 18, 4);
+    }
+
+    // --- Two-Layer Bimetallic Thermal Strip ---
+    const stripLeft = x + 36;
+    const stripRight = x + w - 36;
+    const stripY = baseY - 104;
+    // Bends upward with heat (differential expansion)
+    const bend = (tempNorm - 0.35) * 62;
+
+    // Upper layer: Steel (cool blue-silver)
+    ctx.strokeStyle = "#9ec3dc";
+    ctx.lineWidth = 10;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(stripLeft, stripY - 5);
+    ctx.quadraticCurveTo(cx, stripY - 5 - bend, stripRight, stripY - 5);
+    ctx.stroke();
+
+    // Lower layer: Brass (warm gold)
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(stripLeft, stripY + 5);
+    ctx.quadraticCurveTo(cx, stripY + 5 - bend, stripRight, stripY + 5);
+    ctx.stroke();
+
+    // Visible rivets bonding the two metal layers
+    ctx.fillStyle = "#16202a";
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4;
+      const rx = stripLeft + (stripRight - stripLeft) * t;
+      // Quadratic bezier midpoint evaluation
+      const ry = (1 - t) * (1 - t) * stripY + 2 * (1 - t) * t * (stripY - bend) + t * t * stripY;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Strip anchor clamps
+    ctx.fillStyle = "#e09f3e";
+    ctx.fillRect(stripLeft - 6, stripY - 14, 12, 28);
+    ctx.fillRect(stripRight - 6, stripY - 14, 12, 28);
+
+    // --- Analog Temperature Gauge ---
+    const gx = cx;
+    const gy = baseY - 46;
+    ctx.fillStyle = "#101820";
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Color arc segments
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#4ee0e8";
+    ctx.beginPath();
+    ctx.arc(gx, gy, 18, Math.PI * 0.8, Math.PI * 1.3);
+    ctx.stroke();
+    ctx.strokeStyle = "#e09f3e";
+    ctx.beginPath();
+    ctx.arc(gx, gy, 18, Math.PI * 1.3, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.strokeStyle = "#ff5f45";
+    ctx.beginPath();
+    ctx.arc(gx, gy, 18, Math.PI * 1.75, Math.PI * 2.2);
+    ctx.stroke();
+
+    // Sweeping gauge needle
+    const needleAngle = Math.PI * 0.8 + tempNorm * (Math.PI * 1.4);
+    ctx.strokeStyle = "#f4f8fb";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy);
+    ctx.lineTo(gx + Math.cos(needleAngle) * 16, gy + Math.sin(needleAngle) * 16);
+    ctx.stroke();
+    ctx.fillStyle = "#e09f3e";
+    ctx.beginPath();
+    ctx.arc(gx, gy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // --- Spinning Valve Wheel (right control) ---
+    const vx = x + w - 46;
+    const vy = baseY - 18;
+    ctx.save();
+    ctx.translate(vx, vy);
+    ctx.rotate(m.valveAngle);
+    ctx.strokeStyle = "#e09f3e";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.moveTo(-12, 0);
+    ctx.lineTo(12, 0);
+    ctx.moveTo(0, -12);
+    ctx.lineTo(0, 12);
+    ctx.stroke();
+    ctx.restore();
+
+    // --- Status Lamp & Digital Readout ---
+    ctx.fillStyle = statusColor;
+    ctx.beginPath();
+    ctx.arc(x + 42, baseY - 18, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#e6eef5";
+    ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`G1217 • ${Math.round(m.temp)}°C`, cx, baseY - 157);
+    ctx.textAlign = "left";
+
+    ctx.restore();
+  }
+
   function render() {
     drawSkyAndSun();
     drawMountainLayer(FAR_MOUNTAINS, 0.22, CONFIG.colors.mountainFar, "rgba(111, 227, 232, 0.08)");
@@ -1084,6 +1299,7 @@
     drawHotSprings();
     drawPlatforms();
     drawObstaclesAndVents();
+    drawBimetallicMachine();
     drawPlayer();
     drawParticlesAndEmbers();
     drawOptionalGrid();
