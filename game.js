@@ -55,6 +55,9 @@
   const footerHint = document.getElementById("footer-hint");
   const hudMenuBtn = document.getElementById("btn-hud-menu");
   const hudFrictionBtn = document.getElementById("btn-hud-friction");
+  const hudAudioBtn = document.getElementById("btn-hud-audio");
+  const tempHud = document.getElementById("temp-hud");
+  const circuitsHud = document.getElementById("circuits-hud");
 
   const screens = {
     menu: document.getElementById("screen-menu"),
@@ -255,6 +258,97 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Web Audio Synthesizer (Phase 23: Music & SFX, zero external assets)
+  // ---------------------------------------------------------------------------
+  const audio = {
+    ctx: null,
+    enabled: true,
+    droneStarted: false,
+    droneGain: null,
+  };
+
+  function ensureAudio() {
+    if (!audio.enabled) return null;
+    if (!audio.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      audio.ctx = new AudioCtx();
+    }
+    if (audio.ctx.state === "suspended") {
+      audio.ctx.resume().catch(() => {});
+    }
+    if (!audio.droneStarted) {
+      audio.droneStarted = true;
+      const osc = audio.ctx.createOscillator();
+      const gain = audio.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 55; // low ambient geothermal hum
+      gain.gain.value = 0.025;
+      osc.connect(gain);
+      gain.connect(audio.ctx.destination);
+      osc.start();
+      audio.droneGain = gain;
+    }
+    return audio.ctx;
+  }
+
+  function playSfx(type) {
+    const actx = ensureAudio();
+    if (!actx) return;
+    const now = actx.currentTime;
+    const osc = actx.createOscillator();
+    const gain = actx.createGain();
+    osc.connect(gain);
+    gain.connect(actx.destination);
+
+    if (type === "jump") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (type === "interact") {
+      osc.type = "square";
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.03, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (type === "latch") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.setValueAtTime(880, now + 0.07);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    } else if (type === "warning") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.setValueAtTime(180, now + 0.1);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (type === "complete") {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        const o = actx.createOscillator();
+        const g = actx.createGain();
+        o.type = "triangle";
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.06, now + i * 0.09);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.35);
+        o.connect(g);
+        g.connect(actx.destination);
+        o.start(now + i * 0.09);
+        o.stop(now + i * 0.09 + 0.36);
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Screen Navigation
   // ---------------------------------------------------------------------------
   function showScreen(target) {
@@ -267,6 +361,8 @@
     const isPlaying = target === "playing" || target === "machine";
     hudMenuBtn.hidden = !isPlaying;
     hudFrictionBtn.hidden = !isPlaying;
+    if (tempHud) tempHud.hidden = !isPlaying;
+    if (circuitsHud) circuitsHud.hidden = !isPlaying;
 
     if (target === "playing") {
       const level = LEVELS[state.selectedLevel];
@@ -346,6 +442,16 @@
     hudFrictionBtn.addEventListener("click", () => {
       cycleFrictionMode();
     });
+    if (hudAudioBtn) {
+      hudAudioBtn.addEventListener("click", () => {
+        audio.enabled = !audio.enabled;
+        hudAudioBtn.textContent = audio.enabled ? "Sound: On" : "Sound: Off";
+        if (audio.droneGain) {
+          audio.droneGain.gain.value = audio.enabled ? 0.025 : 0;
+        }
+        if (audio.enabled) playSfx("interact");
+      });
+    }
 
     // Generic back buttons
     document.querySelectorAll("[data-nav='menu']").forEach((btn) => {
@@ -965,6 +1071,9 @@
     state.toast.text = text;
     state.toast.color = color;
     state.toast.timer = duration;
+    if (color === "#ff5f45") playSfx("warning");
+    else if (text.includes("COMPLETE") || text.includes("SYNCHRONIZED")) playSfx("complete");
+    else if (text.includes("ACTIVATED")) playSfx("latch");
   }
 
   function cycleFrictionMode() {
@@ -1394,6 +1503,7 @@
       p.coyoteTimer = 0;
       p.jumpBufferTimer = 0;
       state.level1.jumpedOnce = true;
+      playSfx("jump");
       spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.55);
     }
 
@@ -1846,6 +1956,14 @@
       const power = m.latches.c ? 1.55 : highHeat ? 1.2 : 0.65;
       spawnSteam(m.x + 34, m.y - 168, power);
       spawnSteam(m.x + m.w - 34, m.y - 168, power);
+    }
+
+    // Sync live temperature & activated circuit pills in top HUD
+    if (tempHud) tempHud.textContent = `${Math.round(m.temp)}°C`;
+    if (circuitsHud) {
+      const activeCount = (m.latches.a ? 1 : 0) + (m.latches.b ? 1 : 0);
+      circuitsHud.textContent = `CIRCUITS: ${activeCount}/2`;
+      circuitsHud.style.color = activeCount === 2 && !m.latches.c ? "#38e58c" : "#6fe3e8";
     }
 
     // Keep open control panel synced with live machine state
