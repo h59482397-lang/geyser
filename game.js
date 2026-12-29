@@ -70,6 +70,11 @@
     fill: document.getElementById("mp-temp-fill"),
     slider: document.getElementById("mp-target-slider"),
     targetVal: document.getElementById("mp-target-val"),
+    latches: [
+      { id: "a", threshold: 45, el: document.getElementById("latch-a"), warning: false },
+      { id: "b", threshold: 65, el: document.getElementById("latch-b"), warning: false },
+      { id: "c", threshold: 85, el: document.getElementById("latch-c"), warning: true },
+    ],
   };
 
   // ---------------------------------------------------------------------------
@@ -1195,6 +1200,15 @@
       machineUI.fill.style.width = `${Math.round(tempNorm * 100)}%`;
       machineUI.slider.value = Math.round(m.targetTemp);
       machineUI.targetVal.textContent = Math.round(m.targetTemp);
+
+      // Update circuit latch states based on temperature thresholds
+      for (const latch of machineUI.latches) {
+        const latched = m.temp >= latch.threshold;
+        latch.el.classList.toggle("is-latched", latched);
+        latch.el.classList.toggle("is-warning", latch.warning);
+        const stateEl = latch.el.querySelector(".latch-state");
+        if (stateEl) stateEl.textContent = latched ? "LATCHED" : "OPEN";
+      }
     }
   }
 

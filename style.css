@@ -384,7 +384,70 @@ body {
   background: rgba(16, 24, 32, 0.9);
   border: 1px solid var(--border-subtle);
   overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.temp-limits {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+
+.latch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
   margin-bottom: 16px;
+}
+
+.latch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(20, 31, 41, 0.8);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.latch-card small {
+  font-size: 0.68rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-muted);
+}
+
+.latch-card strong {
+  font-size: 0.85rem;
+  color: var(--text-main);
+}
+
+.latch-state {
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-muted);
+}
+
+.latch-card.is-latched {
+  border-color: var(--accent-steam);
+  background: rgba(78, 224, 232, 0.12);
+}
+
+.latch-card.is-latched .latch-state {
+  color: var(--accent-steam);
+}
+
+.latch-card.is-warning.is-latched {
+  border-color: #ff5f45;
+  background: rgba(255, 95, 69, 0.14);
+}
+
+.latch-card.is-warning.is-latched .latch-state {
+  color: #ff8c78;
 }
 
 .temp-meter-fill {

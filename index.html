@@ -161,6 +161,29 @@
           <div class="temp-meter" aria-hidden="true">
             <div class="temp-meter-fill" id="mp-temp-fill"></div>
           </div>
+          <div class="temp-limits">
+            <span>MIN: 20°C</span>
+            <span>LATCHES: 45°C &bull; 65°C &bull; 85°C</span>
+            <span>MAX: 100°C</span>
+          </div>
+
+          <div class="latch-grid" aria-label="Circuit latch thresholds">
+            <div class="latch-card" id="latch-a">
+              <small>LATCH A &bull; ≥ 45°C</small>
+              <strong>Steam Valve</strong>
+              <span class="latch-state">OPEN</span>
+            </div>
+            <div class="latch-card" id="latch-b">
+              <small>LATCH B &bull; ≥ 65°C</small>
+              <strong>Pressure Relay</strong>
+              <span class="latch-state">OPEN</span>
+            </div>
+            <div class="latch-card" id="latch-c">
+              <small>LATCH C &bull; ≥ 85°C</small>
+              <strong>Thermal Cutoff</strong>
+              <span class="latch-state">OPEN</span>
+            </div>
+          </div>
 
           <label class="setting-row" for="mp-target-slider">
             <span>Target Heat (<span id="mp-target-val">52</span>°C)</span>
