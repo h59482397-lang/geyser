@@ -195,6 +195,12 @@
       movedOnce: false,
       jumpedOnce: false,
       openedPanelOnce: false,
+      warnShown: false,
+    },
+    toast: {
+      text: "",
+      color: "#38e58c",
+      timer: 0,
     },
     particles: [],
     embers: [],
@@ -847,6 +853,12 @@
     ctx.stroke();
   }
 
+  function showToast(text, color = "#38e58c", duration = 2.6) {
+    state.toast.text = text;
+    state.toast.color = color;
+    state.toast.timer = duration;
+  }
+
   function drawScreenOverlay() {
     const vig = ctx.createRadialGradient(
       CONFIG.virtualWidth * 0.5, CONFIG.virtualHeight * 0.45, 280,
@@ -878,11 +890,19 @@
 
         ctx.fillStyle = l1.completed ? "#38e58c" : "#f5c976";
         ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        const doneCount =
+          (l1.reachedMachine ? 1 : 0) + (l1.latchADone ? 1 : 0) + (l1.latchBDone ? 1 : 0);
         ctx.fillText(
-          l1.completed ? "LEVEL 1 COMPLETE!" : "LEVEL 1: BASALT SHELF",
+          l1.completed ? "LEVEL 1 COMPLETE! (3/3)" : `LEVEL 1 OBJECTIVES (${doneCount}/3)`,
           bx + 12,
           by + 22
         );
+
+        // Progress bar
+        ctx.fillStyle = "rgba(30, 44, 56, 0.9)";
+        ctx.fillRect(bx + 12, by + 28, 262, 5);
+        ctx.fillStyle = l1.completed ? "#38e58c" : "#e09f3e";
+        ctx.fillRect(bx + 12, by + 28, (262 * doneCount) / 3, 5);
 
         const items = [
           { done: l1.reachedMachine, text: "Reach G1217 Machine (Walk right)" },
@@ -891,7 +911,7 @@
         ];
         ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
         items.forEach((item, i) => {
-          const iy = by + 44 + i * 21;
+          const iy = by + 50 + i * 20;
           ctx.fillStyle = item.done ? "#38e58c" : "#98aec0";
           ctx.fillText(`${item.done ? "✓" : "○"} ${item.text}`, bx + 12, iy);
         });
@@ -934,6 +954,26 @@
           ctx.fillText(tipText, CONFIG.virtualWidth * 0.5, ty + 40);
           ctx.textAlign = "left";
         }
+      }
+
+      // Floating activation / warning toast notification
+      if (state.toast.timer > 0) {
+        const alpha = Math.min(1, state.toast.timer * 2);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "rgba(12, 22, 31, 0.92)";
+        ctx.strokeStyle = state.toast.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(CONFIG.virtualWidth * 0.5 - 230, 22, 460, 40, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = state.toast.color;
+        ctx.font = "700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(state.toast.text, CONFIG.virtualWidth * 0.5, 47);
+        ctx.restore();
       }
     }
   }
@@ -1279,13 +1319,33 @@
     m.latches.b = m.temp >= 65 && m.bendAngle >= 10.5;  // Pressure Relay
     m.latches.c = m.temp >= 85 && m.bendAngle >= 20.5;  // Thermal Cutoff (warning)
 
-    // Track Level 1 beginner objectives
+    // Track Level 1 objectives & visual feedback toasts
+    if (state.toast.timer > 0) {
+      state.toast.timer = Math.max(0, state.toast.timer - dt);
+    }
+
     if (state.selectedLevel === 0) {
-      if (isPlayerNearMachine()) state.level1.reachedMachine = true;
-      if (m.latches.a) state.level1.latchADone = true;
-      if (m.latches.b && !m.latches.c) state.level1.latchBDone = true;
-      if (state.level1.reachedMachine && state.level1.latchADone && state.level1.latchBDone) {
-        state.level1.completed = true;
+      const l1 = state.level1;
+      if (isPlayerNearMachine()) l1.reachedMachine = true;
+      if (m.latches.a && !l1.latchADone) {
+        l1.latchADone = true;
+        showToast("✓ LATCH A ACTIVATED — Steam Valve Online", "#38e58c", 2.8);
+      }
+      if (m.latches.b && !m.latches.c && !l1.latchBDone) {
+        l1.latchBDone = true;
+        showToast("✓ LATCH B ACTIVATED — Pressure Relay Online", "#38e58c", 2.8);
+      }
+      if (m.latches.c && !l1.warnShown) {
+        l1.warnShown = true;
+        showToast("⚠ OVERHEAT WARNING — Cool below 85°C!", "#ff5f45", 2.8);
+      } else if (!m.latches.c) {
+        l1.warnShown = false;
+      }
+
+      // Complete Level 1 only when all required latches are activated correctly
+      if (!l1.completed && l1.latchADone && l1.latchBDone && !m.latches.c) {
+        l1.completed = true;
+        showToast("★ LEVEL 1 COMPLETE — All Circuits Calibrated!", "#38e58c", 4.0);
       }
     }
 
