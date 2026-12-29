@@ -66,6 +66,7 @@
     settings: document.getElementById("screen-settings"),
     machine: document.getElementById("screen-machine"),
     complete: document.getElementById("screen-complete"),
+    failure: document.getElementById("screen-failure"),
   };
 
   const machineUI = {
@@ -207,6 +208,8 @@
       completeTimer: 0,
       completeShown: false,
     },
+    overheatTimer: 0,
+    failed: false,
     level1: {
       reachedMachine: false,
       latchADone: false,
@@ -377,6 +380,9 @@
     } else if (target === "complete") {
       phaseDisplay.textContent = "COMPLETE";
       footerHint.textContent = "Circuit Synchronized — Choose Next Level, Restart, or Main Menu";
+    } else if (target === "failure") {
+      phaseDisplay.textContent = "FAILURE";
+      footerHint.textContent = "Circuit Failure — Restart the level or return to Main Menu";
     } else {
       phaseDisplay.textContent = "PHASE 3: MENU";
       footerHint.textContent = "Main Menu — Choose a mode to begin exploring the geothermal basin";
@@ -418,6 +424,13 @@
     state.level2.completed = false;
     state.level2.completeTimer = 0;
     state.level2.completeShown = false;
+    state.overheatTimer = 0;
+    state.failed = false;
+    state.eruption.pressure = 15;
+    state.eruption.phase = "calm";
+    state.eruption.activeTimer = 0;
+    state.surfaceOverride = "auto";
+    updateFrictionHudButton("normal");
 
     triggerGeyserEruption();
     showScreen("playing");
@@ -525,6 +538,14 @@
       startLevel(state.selectedLevel);
     });
     document.getElementById("btn-complete-menu").addEventListener("click", () => {
+      showScreen("menu");
+    });
+
+    // Circuit failure screen buttons
+    document.getElementById("btn-fail-restart").addEventListener("click", () => {
+      startLevel(state.selectedLevel);
+    });
+    document.getElementById("btn-fail-menu").addEventListener("click", () => {
       showScreen("menu");
     });
   }
@@ -1948,6 +1969,22 @@
           state.level2.completeShown = true;
           showScreen("complete");
         }
+      }
+    }
+
+    // Lose condition: sustained thermal overload for 4 seconds triggers CIRCUIT FAILURE
+    if (state.screen === "playing" || state.screen === "machine") {
+      const anyOverheat =
+        m.latches.c || (state.selectedLevel === 1 && state.auxMachine.overheated);
+      if (anyOverheat && !state.failed && !state.level1.completed && !state.level2.completed) {
+        state.overheatTimer += dt;
+        if (state.overheatTimer >= 4.0) {
+          state.failed = true;
+          playSfx("warning");
+          showScreen("failure");
+        }
+      } else {
+        state.overheatTimer = Math.max(0, state.overheatTimer - dt * 1.5);
       }
     }
     m.ventCooldown = Math.max(0, m.ventCooldown - dt);

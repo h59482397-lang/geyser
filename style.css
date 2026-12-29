@@ -529,6 +529,42 @@ body {
   gap: 10px;
 }
 
+/* Circuit Failure Screen */
+.failure-card {
+  border-color: rgba(255, 95, 69, 0.6);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 95, 69, 0.18);
+}
+
+.fail-ring {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #160c0b;
+  background: linear-gradient(135deg, #ff5f45, #ff9b70);
+  box-shadow: 0 0 24px rgba(255, 95, 69, 0.55);
+  animation: warn-pulse 1s ease-in-out infinite alternate;
+}
+
+.failure-eyebrow {
+  color: #ff8c78;
+}
+
+.failure-title {
+  font-size: clamp(1.7rem, 3.3vw, 2.35rem);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: linear-gradient(135deg, #ffffff 15%, #ff8c78 60%, #ff5f45 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  margin-bottom: 10px;
+}
+
 .control-bar {
   text-align: center;
   font-size: 0.85rem;
