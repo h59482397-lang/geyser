@@ -179,13 +179,19 @@
       y: 602,
       w: 220,
       h: 195,
-      temp: 48, // 20..100 C
-      targetTemp: 52,
-      bendAngle: 2, // smoothed physical deflection in degrees (-12..+28)
-      bendPx: 8,    // smoothed quadratic curve midpoint offset in px
+      temp: 40, // starts cool so Level 1 teaches heating up Latch A & B
+      targetTemp: 40,
+      bendAngle: -2, // smoothed physical deflection in degrees (-12..+28)
+      bendPx: -8,    // smoothed quadratic curve midpoint offset in px
       valveAngle: 0,
       ventCooldown: 0,
       latches: { a: false, b: false, c: false },
+    },
+    level1: {
+      reachedMachine: false,
+      latchADone: false,
+      latchBDone: false,
+      completed: false,
     },
     particles: [],
     embers: [],
@@ -852,6 +858,40 @@
       ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       const camPct = Math.round((state.cameraX / (CONFIG.worldWidth - CONFIG.virtualWidth)) * 100);
       ctx.fillText(`BASIN CAM: ${camPct}%`, 20, 30);
+
+      // Level 1 beginner objective checklist
+      if (state.selectedLevel === 0) {
+        const l1 = state.level1;
+        const bx = 20;
+        const by = 46;
+        ctx.fillStyle = "rgba(12, 22, 31, 0.82)";
+        ctx.strokeStyle = l1.completed ? "#38e58c" : "rgba(224, 159, 62, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, 286, 102, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = l1.completed ? "#38e58c" : "#f5c976";
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillText(
+          l1.completed ? "LEVEL 1 COMPLETE!" : "LEVEL 1: BASALT SHELF",
+          bx + 12,
+          by + 22
+        );
+
+        const items = [
+          { done: l1.reachedMachine, text: "Reach G1217 Machine (Walk right)" },
+          { done: l1.latchADone, text: "Activate Latch A: VALVE (≥45°C)" },
+          { done: l1.latchBDone, text: "Activate Latch B: RELAY (65–84°C)" },
+        ];
+        ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+        items.forEach((item, i) => {
+          const iy = by + 44 + i * 21;
+          ctx.fillStyle = item.done ? "#38e58c" : "#98aec0";
+          ctx.fillText(`${item.done ? "✓" : "○"} ${item.text}`, bx + 12, iy);
+        });
+      }
     }
   }
 
@@ -1193,6 +1233,16 @@
     m.latches.a = m.temp >= 45 && m.bendAngle >= 0.5;   // Steam Valve
     m.latches.b = m.temp >= 65 && m.bendAngle >= 10.5;  // Pressure Relay
     m.latches.c = m.temp >= 85 && m.bendAngle >= 20.5;  // Thermal Cutoff (warning)
+
+    // Track Level 1 beginner objectives
+    if (state.selectedLevel === 0) {
+      if (isPlayerNearMachine()) state.level1.reachedMachine = true;
+      if (m.latches.a) state.level1.latchADone = true;
+      if (m.latches.b && !m.latches.c) state.level1.latchBDone = true;
+      if (state.level1.reachedMachine && state.level1.latchADone && state.level1.latchBDone) {
+        state.level1.completed = true;
+      }
+    }
 
     m.valveAngle += dt * (0.4 + (m.temp / 100) * 2.4);
 
