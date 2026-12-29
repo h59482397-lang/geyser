@@ -213,6 +213,7 @@
       color: "#38e58c",
       timer: 0,
     },
+    highFrictionZone: { x: 420, y: 440, w: 280, h: 162 },
     particles: [],
     embers: [],
     clouds: [
@@ -908,6 +909,42 @@
     state.toast.timer = duration;
   }
 
+  function isPlayerInHighFriction() {
+    const p = state.player;
+    const z = state.highFrictionZone;
+    const pCx = p.x + p.w * 0.5;
+    const pCy = p.y + p.h * 0.5;
+    return pCx >= z.x && pCx <= z.x + z.w && pCy >= z.y && pCy <= z.y + z.h;
+  }
+
+  function drawHighFrictionZone() {
+    const z = state.highFrictionZone;
+    const active = isPlayerInHighFriction();
+    ctx.save();
+
+    // Textured amber chamber backdrop
+    ctx.fillStyle = active ? "rgba(224, 159, 62, 0.14)" : "rgba(224, 159, 62, 0.06)";
+    ctx.fillRect(z.x, z.y, z.w, z.h);
+
+    ctx.strokeStyle = active ? "#f5c976" : "rgba(224, 159, 62, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(z.x, z.y, z.w, z.h);
+    ctx.setLineDash([]);
+
+    // Abrasive floor tread bars
+    ctx.fillStyle = "#e09f3e";
+    for (let tx = z.x + 8; tx < z.x + z.w - 10; tx += 22) {
+      ctx.fillRect(tx, z.y + z.h - 4, 12, 4);
+    }
+
+    ctx.fillStyle = active ? "#f5c976" : "rgba(245, 201, 118, 0.72)";
+    ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("HIGH FRICTION CHAMBER", z.x + z.w * 0.5, z.y + 18);
+    ctx.restore();
+  }
+
   function drawScreenOverlay() {
     const vig = ctx.createRadialGradient(
       CONFIG.virtualWidth * 0.5, CONFIG.virtualHeight * 0.45, 280,
@@ -923,6 +960,25 @@
       ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       const camPct = Math.round((state.cameraX / (CONFIG.worldWidth - CONFIG.virtualWidth)) * 100);
       ctx.fillText(`BASIN CAM: ${camPct}%`, 20, 30);
+
+      // Clear HIGH FRICTION indicator badge when player is inside the chamber
+      if (isPlayerInHighFriction()) {
+        const bx = CONFIG.virtualWidth - 196;
+        const by = 18;
+        ctx.fillStyle = "rgba(26, 20, 12, 0.92)";
+        ctx.strokeStyle = "#f5c976";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, 176, 34, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#f5c976";
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("▲ HIGH FRICTION", bx + 88, by + 21);
+        ctx.textAlign = "left";
+      }
 
       // Level 1 beginner objective checklist
       if (state.selectedLevel === 0) {
@@ -1058,18 +1114,24 @@
     const jumpVelocity = -610;
     const groundY = 602;
     const solids = getSolidObstacles();
+    const inHighFriction = isPlayerInHighFriction();
 
-    // Horizontal movement (immediate response with smooth stop)
+    // Horizontal movement (smooth, responsive, heavy drag inside High Friction room)
     let moveDir = 0;
     if (state.keys.left) moveDir -= 1;
     if (state.keys.right) moveDir += 1;
 
+    const effectiveSpeed = inHighFriction ? moveSpeed * 0.72 : moveSpeed;
     if (moveDir !== 0) {
-      p.vx = moveDir * moveSpeed;
+      p.vx = moveDir * effectiveSpeed;
       p.facing = moveDir;
       state.level1.movedOnce = true;
+      if (inHighFriction && p.grounded && Math.random() < 0.25) {
+        spawnSteam(p.x + p.w * 0.5, p.y + p.h, 0.28);
+      }
     } else {
-      p.vx *= Math.pow(0.0005, dt);
+      const stopFactor = inHighFriction ? 0.000001 : 0.0005;
+      p.vx *= Math.pow(stopFactor, dt);
       if (Math.abs(p.vx) < 4) p.vx = 0;
     }
 
@@ -1764,6 +1826,7 @@
     drawPathways();
     drawPipeArches();
     drawGroundAndFissures();
+    drawHighFrictionZone();
     drawHotSprings();
     drawPlatforms();
     drawObstaclesAndVents();
